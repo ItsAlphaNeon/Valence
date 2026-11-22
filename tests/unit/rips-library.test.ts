@@ -113,6 +113,21 @@ describe('rips stay out of the main library', () => {
   })
 })
 
+describe('albums left unfinished by a closed app', () => {
+  it('are finished on the next start, so their rips leave the main library', () => {
+    const db = openDb(':memory:')
+    // Tracks saved, then the app closed before their albums were brought up to date.
+    new Indexer(db).upsert('High Quality Rips/SGFR Presents - LazyTunes/1.mp3', { size: 1, mtimeMs: 1 }, probe({
+      title: '12345678910abcdefghij', artist: 'SGFR', albumartist: 'SiIvaGunner', album: 'SGFR Presents: LazyTunes', genre: RIP_GENRE, hq_rip: 'SGFR', date: '2026',
+    }))
+    expect(queryAlbums(db).map((a) => a.title)).toEqual(['SGFR Presents: LazyTunes'])
+    new Indexer(db)
+    expect(queryAlbums(db)).toEqual([])
+    expect(queryAlbums(db, { collection: 'rips' })).toMatchObject([{ title: 'SGFR Presents: LazyTunes', hqRip: 'SGFR', year: 2026 }])
+    db.close()
+  })
+})
+
 describe('searching rips', () => {
   const db = libraryWith()
   const ix = new Indexer(db)
