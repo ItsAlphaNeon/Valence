@@ -1,0 +1,56 @@
+# Valence native (Rust) rewrite. See native/README.md.
+[workspace]
+resolver = "3"
+members = ["crates/valence-core", "crates/valence-audio", "crates/valence-app", "crates/valence-metadata"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+valence-core = { path = "crates/valence-core" }
+valence-audio = { path = "crates/valence-audio" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+# valence-core (data layer)
+rusqlite = { version = "0.43", features = ["bundled"] }
+lofty = "0.25"
+notify = "9"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha1 = "0.10"
+hex = "0.4"
+getrandom = "0.3"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+trash = "5"
+percent-encoding = "2"
+tempfile = "3"
+# valence-audio (playback) and valence-metadata
+symphonia = { version = "0.6", default-features = false, features = ["all-codecs", "all-formats", "all-meta", "opt-simd"] }
+cpal = "0.18"
+rubato = "5"
+rtrb = "0.4"
+souvlaki = "0.9"
+discord-rich-presence = "1"
+valence-metadata = { path = "crates/valence-metadata" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "http2"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
