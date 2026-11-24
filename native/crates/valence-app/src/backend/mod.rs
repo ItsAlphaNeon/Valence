@@ -114,6 +114,19 @@ pub struct Backend {
     pub player: Arc<dyn PlayerApi>,
     /// True when running on generated data (no real core/audio crates yet, or `VALENCE_FAKE=1`).
     pub fake: bool,
+    /// The import queue, pipeline, archive and Inbox (None on generated data).
+    pub imports: Option<Arc<valence_import::service::ImportService>>,
+    /// TIDAL, Bandcamp, rip albums and YouTube (None on generated data).
+    pub sources: Option<Arc<Sources>>,
+}
+
+/// The download sources and their change events (the Electron build's source broadcasts).
+pub struct Sources {
+    pub tidal: Arc<valence_sources::tidal::TidalService>,
+    pub bandcamp: Arc<valence_sources::bandcamp::BandcampService>,
+    pub rips: Arc<valence_sources::hqrip::HqripService>,
+    pub youtube: Arc<valence_sources::youtube::YoutubeService>,
+    pub events: Receiver<valence_sources::SourceEvent>,
 }
 
 impl Backend {
@@ -136,7 +149,7 @@ impl Backend {
         let n = std::env::var("VALENCE_FAKE_TRACKS").ok().and_then(|v| v.parse().ok()).unwrap_or(3_000);
         let lib = Arc::new(fake::FakeLibrary::new(n));
         let player = Arc::new(fake::FakePlayer::new());
-        Ok(Backend { lib, player, fake: true })
+        Ok(Backend { lib, player, fake: true, imports: None, sources: None })
     }
 }
 

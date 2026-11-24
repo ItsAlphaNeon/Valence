@@ -6,15 +6,16 @@ pub mod albums;
 pub mod artists;
 pub mod common;
 pub mod get_info;
+pub mod import;
 pub mod liked;
 pub mod nowplaying;
-pub mod placeholder;
 pub mod playlists;
 pub mod queue;
 pub mod rips;
 pub mod search;
 pub mod settings;
 pub mod songs;
+pub mod sources;
 pub mod stats;
 pub mod track_table;
 
@@ -73,10 +74,10 @@ pub fn make(route: &Route, scroll: ScrollHandle, window: &mut Window, cx: &mut A
         Route::Rips { tab } => cx.new(|cx| rips::RipsView::new(tab, s, cx)).into(),
         Route::Game { game } => cx.new(|cx| rips::GameView::new(game, s, cx)).into(),
         Route::Settings { section } => cx.new(|cx| settings::SettingsView::new(section, s, window, cx)).into(),
-        Route::Hqrip { .. } => cx.new(|_| placeholder::Placeholder::get_rips(s)).into(),
-        Route::Import => cx.new(|_| placeholder::Placeholder::import(s)).into(),
-        Route::Tidal => cx.new(|_| placeholder::Placeholder::tidal(s)).into(),
-        Route::Bandcamp => cx.new(|_| placeholder::Placeholder::bandcamp(s)).into(),
+        Route::Hqrip { tab } => cx.new(|cx| sources::get_rips::GetRipsView::new(tab, s, window, cx)).into(),
+        Route::Import { tab, report } => cx.new(|cx| import::ImportView::new(tab, report, s, window, cx)).into(),
+        Route::Tidal { tab, id } => cx.new(|cx| sources::tidal::TidalView::new(tab, id, s, window, cx)).into(),
+        Route::Bandcamp { id } => cx.new(|cx| sources::bandcamp::BandcampView::new(id, s, window, cx)).into(),
     }
 }
 

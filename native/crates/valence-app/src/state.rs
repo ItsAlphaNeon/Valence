@@ -37,6 +37,15 @@ pub enum RipTab {
     Songs,
 }
 
+/// The Import page's tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportTab {
+    Queue,
+    Review,
+    Reports,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AutoList {
@@ -59,31 +68,89 @@ pub enum LikedTab {
 pub enum Route {
     Songs,
     Albums,
-    Album { id: i64, rip: Option<RipTab> },
-    Rips { tab: Option<RipTab> },
-    Game { game: String },
-    Hqrip { tab: Option<String> },
+    Album {
+        id: i64,
+        rip: Option<RipTab>,
+    },
+    Rips {
+        tab: Option<RipTab>,
+    },
+    Game {
+        game: String,
+    },
+    Hqrip {
+        tab: Option<String>,
+    },
     Artists,
-    Artist { artist: String },
+    Artist {
+        artist: String,
+    },
     Genres,
-    Genre { genre: String },
+    Genre {
+        genre: String,
+    },
     Recent,
-    Liked { tab: Option<LikedTab> },
-    Stats { range: Option<String> },
-    Playlist { id: String },
-    Smart { id: Option<String> },
+    Liked {
+        tab: Option<LikedTab>,
+    },
+    Stats {
+        range: Option<String>,
+    },
+    Playlist {
+        id: String,
+    },
+    Smart {
+        id: Option<String>,
+    },
     Nowplaying,
     Queue,
     Playlists,
-    Auto { list: AutoList },
-    Search { q: String },
-    Settings { section: Option<String> },
-    Import,
-    Tidal,
-    Bandcamp,
+    Auto {
+        list: AutoList,
+    },
+    Search {
+        q: String,
+    },
+    Settings {
+        section: Option<String>,
+    },
+    /// `report`: one import report (Reports tab).
+    Import {
+        tab: Option<ImportTab>,
+        report: Option<String>,
+    },
+    /// `tab`: albums (default) | tracks | playlists | artists (favorites), search (`id` = query),
+    /// album / artist / playlist (`id` = TIDAL id).
+    Tidal {
+        tab: Option<String>,
+        id: Option<String>,
+    },
+    /// `id`: a purchase key (detail page); None = the collection.
+    Bandcamp {
+        id: Option<String>,
+    },
 }
 
 impl Route {
+    /// The Import page at its default tab.
+    pub fn import() -> Route {
+        Route::Import { tab: None, report: None }
+    }
+
+    /// TIDAL favorites (albums).
+    pub fn tidal() -> Route {
+        Route::Tidal { tab: None, id: None }
+    }
+
+    pub fn tidal_page(tab: &str, id: impl Into<String>) -> Route {
+        Route::Tidal { tab: Some(tab.into()), id: Some(id.into()) }
+    }
+
+    /// The Bandcamp collection.
+    pub fn bandcamp() -> Route {
+        Route::Bandcamp { id: None }
+    }
+
     pub fn key(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
     }
@@ -104,9 +171,9 @@ impl Route {
             Route::Queue => "queue".into(),
             Route::Stats { .. } => "stats".into(),
             Route::Hqrip { .. } => "hqrip".into(),
-            Route::Import => "import".into(),
-            Route::Tidal => "tidal".into(),
-            Route::Bandcamp => "bandcamp".into(),
+            Route::Import { .. } => "import".into(),
+            Route::Tidal { .. } => "tidal".into(),
+            Route::Bandcamp { .. } => "bandcamp".into(),
             Route::Search { .. } => "search".into(),
             Route::Albums => "albums".into(),
             Route::Artists => "artists".into(),
@@ -131,9 +198,9 @@ impl Route {
             Route::Game { game } => game.clone(),
             Route::Search { q } => format!("Results for “{q}”"),
             Route::Settings { .. } => "Settings".into(),
-            Route::Import => "Import".into(),
-            Route::Tidal => "TIDAL".into(),
-            Route::Bandcamp => "Bandcamp".into(),
+            Route::Import { .. } => "Import".into(),
+            Route::Tidal { .. } => "TIDAL".into(),
+            Route::Bandcamp { .. } => "Bandcamp".into(),
             Route::Rips { .. } => "SiivaGunner".into(),
             Route::Hqrip { .. } => "Get Rips".into(),
             _ => return None,
@@ -244,6 +311,17 @@ pub struct Prompt {
     pub on_ok: crate::ui::ValueHandler<String>,
 }
 
+/// A yes/no question in a modal (`Modal` with Cancel + an action button).
+#[derive(Clone)]
+pub struct Confirm {
+    pub title: SharedString,
+    /// Paragraphs; a line starting with "• " is shown as a list item.
+    pub body: Vec<SharedString>,
+    pub ok: SharedString,
+    pub ok_icon: Option<crate::ui::Icon>,
+    pub on_ok: Callback,
+}
+
 /// What the current view wants in the main panel's sticky header.
 #[derive(Clone, Default)]
 pub struct ViewHeader {
@@ -318,6 +396,7 @@ pub struct AppState {
     next_toast: u64,
     pub menu: Option<OpenMenu>,
     pub prompt: Option<Prompt>,
+    pub confirm: Option<Confirm>,
     pub version: u64,
     pub playlists_version: u64,
     pub playlists: Vec<PlaylistInfo>,
@@ -409,6 +488,7 @@ impl AppState {
             next_toast: 0,
             menu: None,
             prompt: None,
+            confirm: None,
             version: 0,
             playlists_version: 0,
             playlists: vec![],
@@ -835,11 +915,13 @@ pub fn init(cx: &mut App, backend: Backend) -> Handles {
     });
     let handles = Handles { app: app.clone(), playback: playback.clone(), tick: tick.clone() };
     cx.set_global(Handles { app, playback, tick });
+    crate::imports::init(cx);
+    crate::sources::init(cx);
     handles
 }
 
 /// Moves a crossbeam receiver onto an async channel (a thread blocks on it, not the UI).
-fn forward<T: Send + 'static>(rx: crossbeam_channel::Receiver<T>) -> futures::channel::mpsc::UnboundedReceiver<T> {
+pub fn forward<T: Send + 'static>(rx: crossbeam_channel::Receiver<T>) -> futures::channel::mpsc::UnboundedReceiver<T> {
     let (tx, out) = futures::channel::mpsc::unbounded();
     std::thread::Builder::new()
         .name("valence-events".into())
@@ -863,6 +945,14 @@ pub fn navigate(cx: &mut App, r: Route) {
 pub fn toast(cx: &mut App, text: impl Into<SharedString>, kind: ToastKind) {
     let text = text.into();
     app_state(cx).update(cx, |s, cx| s.toast(text, kind, None, cx));
+}
+
+/// Asks before doing something; `on_ok` runs after the dialog closes.
+pub fn confirm(cx: &mut App, c: Confirm) {
+    app_state(cx).update(cx, |s, cx| {
+        s.confirm = Some(c);
+        cx.notify();
+    });
 }
 
 pub fn show_menu(cx: &mut App, pos: Point<Pixels>, items: Vec<MenuItem>) {

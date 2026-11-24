@@ -276,9 +276,9 @@ impl Render for Sidebar {
         if rail || !closed("sources") {
             for spec in [
                 tab("sb-hqrip", Icon::Download, "Get Rips", Route::Hqrip { tab: None }),
-                tab("sb-tidal", Icon::Wave, "TIDAL", Route::Tidal),
-                tab("sb-bandcamp", Icon::Store, "Bandcamp", Route::Bandcamp),
-                tab("sb-import", Icon::Inbox, "Import", Route::Import),
+                tab("sb-tidal", Icon::Wave, "TIDAL", Route::tidal()),
+                tab("sb-bandcamp", Icon::Store, "Bandcamp", Route::bandcamp()),
+                tab("sb-import", Icon::Inbox, "Import", Route::import()),
             ] {
                 sources = sources.child(item(spec, rail, &current, &t));
             }

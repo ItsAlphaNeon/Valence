@@ -1,7 +1,7 @@
 # Valence native (Rust) rewrite. See native/README.md.
 [workspace]
 resolver = "3"
-members = ["crates/valence-core", "crates/valence-audio", "crates/valence-app", "crates/valence-metadata"]
+members = ["crates/valence-core", "crates/valence-audio", "crates/valence-app", "crates/valence-metadata", "crates/valence-import", "crates/valence-sources"]
 
 [workspace.package]
 version = "0.1.0"
@@ -45,7 +45,22 @@ rtrb = "0.4"
 souvlaki = "0.9"
 discord-rich-presence = "1"
 valence-metadata = { path = "crates/valence-metadata" }
+valence-import = { path = "crates/valence-import" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "http2"] }
+# valence-sources (TIDAL, Bandcamp, rips, YouTube)
+valence-sources = { path = "crates/valence-sources" }
+url = "2"
+base64 = "0.22"
+sha2 = "0.10"
+aes-gcm = "0.10"
+cookie = "0.18"
+cookie_store = { version = "0.22", default-features = false, features = ["serde_json"] }
+roxmltree = "0.20"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+resvg = "0.45"
+wry = { version = "0.57", default-features = false }
+tao = { version = "0.37", default-features = false, features = ["rwh_06"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [profile.release]
 lto = "thin"

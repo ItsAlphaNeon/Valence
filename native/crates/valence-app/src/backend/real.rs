@@ -22,7 +22,7 @@ use crate::theme::{Rgb, ThemeDef, UserThemes};
 
 pub struct CoreLibrary {
     core: Core,
-    meta: valence_metadata::MetadataService,
+    meta: Arc<valence_metadata::MetadataService>,
 }
 
 fn setting_str(s: &valence_core::Settings, key: &str) -> Option<String> {
@@ -41,20 +41,54 @@ pub fn open() -> anyhow::Result<Backend> {
     if cfg!(debug_assertions) && (std::env::var_os("VALENCE_LIBRARY_ROOT").is_none() || std::env::var_os("VALENCE_DATA_DIR").is_none()) {
         anyhow::bail!("debug build without VALENCE_LIBRARY_ROOT and VALENCE_DATA_DIR (refusing to open the real library)");
     }
-    let core = Core::open(EnvOptions { app_version: Some(env!("CARGO_PKG_VERSION").into()), ..Default::default() })?;
+    // ...nor the real Inbox (it moves what it imports): theirs lives in the sandbox data folder.
+    let inbox_dir = (cfg!(debug_assertions) && std::env::var_os("VALENCE_INBOX").is_none())
+        .then(|| std::env::var_os("VALENCE_DATA_DIR").map(|d| std::path::PathBuf::from(d).join("Inbox")))
+        .flatten();
+    let core = Core::open(EnvOptions { app_version: Some(env!("CARGO_PKG_VERSION").into()), inbox_dir, ..Default::default() })?;
     tracing::info!("library at {}", core.env.library_root.display());
     let data_dir = core.env.data_dir.clone();
     let settings = core.settings.clone();
     let library = core.library.clone();
     // Same cache folder and settings keys as the Electron import service, so cached MusicBrainz
     // responses carry over.
-    let meta = valence_metadata::MetadataService::new(valence_metadata::MetadataConfig {
+    let meta = Arc::new(valence_metadata::MetadataService::new(valence_metadata::MetadataConfig {
         contact: setting_str(&settings, "metadata.mbContact").unwrap_or_default(),
         app_version: env!("CARGO_PKG_VERSION").into(),
         acoustid_key: setting_str(&settings, "metadata.acoustidKey"),
         fpcalc: valence_core::platform::binaries::fpcalc_path(),
         cache_dir: Some(data_dir.join("cache").join("http")),
-    });
+    }));
+    let imports = valence_import::service::ImportService::new(
+        core.env.clone(),
+        settings.clone(),
+        library.clone(),
+        meta.clone(),
+        Arc::new(|p: &std::path::Path| valence_core::library::organizer::trash(p)),
+    );
+    imports.start();
+    let sources = {
+        let (tx, events) = unbounded();
+        let deps = valence_sources::SourceDeps {
+            env: core.env.clone(),
+            settings: settings.clone(),
+            library: library.clone(),
+            queue: imports.import_queue(),
+            // Shares secrets.json (and its key) with the Electron build, so its sign-ins carry over.
+            secrets: valence_sources::secrets::FileSecretStore::open(&data_dir),
+            events: Arc::new(move |e| {
+                let _ = tx.send(e);
+            }),
+            login: valence_sources::login::default_login_window(),
+        };
+        Arc::new(Sources {
+            tidal: valence_sources::tidal::register(&deps),
+            bandcamp: valence_sources::bandcamp::register(&deps),
+            rips: valence_sources::hqrip::register(&deps),
+            youtube: valence_sources::youtube::register(&deps),
+            events,
+        })
+    };
     let lib: Arc<dyn LibraryApi> = Arc::new(CoreLibrary { core, meta });
     let bridge = Arc::new(CoreBridge {
         lib: lib.clone(),
@@ -81,7 +115,7 @@ pub fn open() -> anyhow::Result<Backend> {
             }
         })
         .ok();
-    Ok(Backend { lib, player, fake: false })
+    Ok(Backend { lib, player, fake: false, imports: Some(imports), sources: Some(sources) })
 }
 
 fn theme_def(f: valence_core::model::ThemeFile) -> ThemeDef {

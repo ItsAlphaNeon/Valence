@@ -1,8 +1,7 @@
 //! Settings (port of `views/settings/**`): the section list on the left, one section at a time, and
 //! the controls every section uses (cards, rows, toggles, selects, text fields that commit on
-//! Enter or blur, sliders). Sections that drive phase-2 features (Accounts, SiIvaGunner sync,
-//! Archive / Inbox import) render their controls and settings; their actions say they're not in
-//! the native build yet.
+//! Enter or blur, sliders). Accounts and SiIvaGunner drive the source services (sign-in, YouTube
+//! sync, the season table).
 
 mod sections;
 
@@ -70,6 +69,13 @@ pub struct SettingsView {
     inputs: HashMap<&'static str, Entity<InputState>>,
     pub(crate) drags: HashMap<&'static str, f32>,
     pub(crate) info: Vec<(String, String)>,
+    /// SiIvaGunner season table: what the service has, the unsaved edit, and its text fields.
+    pub(crate) seasons: Option<Vec<valence_sources::youtube::SeasonInfo>>,
+    pub(crate) season_draft: Option<Vec<valence_sources::youtube::SeasonDef>>,
+    pub(crate) season_inputs: HashMap<String, (Entity<InputState>, Entity<InputState>)>,
+    pub(crate) season_covers: HashMap<String, (usize, std::sync::Arc<gpui::Image>)>,
+    pub(crate) seasons_busy: bool,
+    seasons_requested: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -77,6 +83,8 @@ impl SettingsView {
     pub fn new(section: Option<String>, scroll: ScrollHandle, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&app_state(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&state::playback(cx), |_, _, cx| cx.notify()).detach();
+        cx.observe(&crate::sources::model(cx), |_, _, cx| cx.notify()).detach();
+        cx.observe(&crate::imports::model(cx), |_, _, cx| cx.notify()).detach();
         set_header(None, false, Some("Settings".into()), None, cx);
         let lib = state::backend(cx).lib.clone();
         cx.spawn(async move |this, cx| {
@@ -93,8 +101,98 @@ impl SettingsView {
             inputs: HashMap::new(),
             drags: HashMap::new(),
             info: vec![],
+            seasons: None,
+            season_draft: None,
+            season_inputs: HashMap::new(),
+            season_covers: HashMap::new(),
+            seasons_busy: false,
+            seasons_requested: false,
             _subs: vec![],
         }
+    }
+
+    /// Loads the season table once (on first render of the SiIvaGunner section).
+    pub(crate) fn ensure_seasons(&mut self, cx: &mut Context<Self>) {
+        if self.seasons_requested || crate::sources::service(cx).is_none() {
+            return;
+        }
+        self.seasons_requested = true;
+        let me = cx.entity().downgrade();
+        crate::sources::call(
+            cx,
+            |s| s.youtube.season_info(),
+            move |r, cx| match r {
+                Ok(v) => {
+                    let _ = me.update(cx, |this, cx| {
+                        this.seasons = Some(v);
+                        cx.notify()
+                    });
+                }
+                Err(e) => state::toast(cx, e.message, state::ToastKind::Error),
+            },
+        );
+    }
+
+    /// The name and start-date fields of one season row; edits go into the draft.
+    pub(crate) fn season_fields(
+        &mut self,
+        def: &valence_sources::youtube::SeasonDef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Entity<InputState>) {
+        if let Some(f) = self.season_inputs.get(&def.key) {
+            return f.clone();
+        }
+        let name = text_input::new_state(window, cx, "Season name", &def.name);
+        let start = text_input::new_state(window, cx, "YYYY-MM-DD", &def.start);
+        for (input, is_name) in [(&name, true), (&start, false)] {
+            let key = def.key.clone();
+            let sub = cx.subscribe_in(input, window, move |this, input, ev: &InputEvent, _, cx| {
+                if let InputEvent::Change = ev {
+                    let v = text_input::value(input, cx);
+                    let mut rows = this.season_rows();
+                    if let Some(r) = rows.iter_mut().find(|r| r.key == key) {
+                        let field = if is_name { &mut r.name } else { &mut r.start };
+                        if *field == v {
+                            return;
+                        }
+                        *field = v;
+                        this.season_draft = Some(rows);
+                        cx.notify();
+                    }
+                }
+            });
+            self._subs.push(sub);
+        }
+        self.season_inputs.insert(def.key.clone(), (name.clone(), start.clone()));
+        (name, start)
+    }
+
+    /// The rows shown: the unsaved edit, else what the service has.
+    pub(crate) fn season_rows(&self) -> Vec<valence_sources::youtube::SeasonDef> {
+        self.season_draft.clone().unwrap_or_else(|| self.seasons.iter().flatten().map(|s| s.season.clone()).collect())
+    }
+
+    /// A season's cover (a data URL from the service) as an image.
+    pub(crate) fn season_cover(&mut self, key: &str, data_url: &str) -> Option<std::sync::Arc<gpui::Image>> {
+        use base64::Engine;
+        if let Some((len, img)) = self.season_covers.get(key)
+            && *len == data_url.len()
+        {
+            return Some(img.clone());
+        }
+        let (head, data) = data_url.strip_prefix("data:")?.split_once(',')?;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+        let format = match head.split(';').next().unwrap_or("") {
+            "image/png" => gpui::ImageFormat::Png,
+            "image/webp" => gpui::ImageFormat::Webp,
+            "image/gif" => gpui::ImageFormat::Gif,
+            "image/svg+xml" => gpui::ImageFormat::Svg,
+            _ => gpui::ImageFormat::Jpeg,
+        };
+        let img = std::sync::Arc::new(gpui::Image::from_bytes(format, bytes));
+        self.season_covers.insert(key.to_string(), (data_url.len(), img.clone()));
+        Some(img)
     }
 
     /// The text field bound to `key` (commits on Enter / blur).
@@ -113,6 +211,12 @@ impl SettingsView {
         let sub = cx.subscribe_in(&input, window, move |_, input, ev: &InputEvent, _, cx| match ev {
             InputEvent::PressEnter { .. } | InputEvent::Blur => {
                 let v = text_input::value(input, cx).trim().to_string();
+                if key == valence_sources::youtube::service::PLAYLIST_KEY
+                    && let Some(e) = crate::sources::playlist_error(&v)
+                {
+                    state::toast(cx, e, state::ToastKind::Error);
+                    return;
+                }
                 let cur = app_state(cx).read(cx).settings.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
                 if v != cur {
                     app_state(cx).update(cx, |s, cx| {

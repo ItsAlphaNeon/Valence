@@ -45,6 +45,13 @@ impl Cancel {
     }
 }
 
+impl From<Arc<AtomicBool>> for Cancel {
+    /// Shares another cancel flag (the import queue's).
+    fn from(flag: Arc<AtomicBool>) -> Self {
+        Cancel(flag)
+    }
+}
+
 pub fn check(c: Option<&Cancel>) -> Result<()> {
     if c.is_some_and(Cancel::is_cancelled) { Err(MetaError::Cancelled) } else { Ok(()) }
 }

@@ -119,11 +119,12 @@ pub fn kv_set<T: Serialize>(conn: &Connection, key: &str, value: &T) -> Result<(
 
 /// The index database: a writer connection, plus a reader so UI queries never wait behind a
 /// scan's write transaction (WAL lets them run side by side). An in-memory database has only the
-/// writer.
+/// writer. Clones share the same connections (one writer per process).
+#[derive(Clone)]
 pub struct Db {
     path: Option<PathBuf>,
-    writer: Mutex<Connection>,
-    reader: Option<Mutex<Connection>>,
+    writer: std::sync::Arc<Mutex<Connection>>,
+    reader: Option<std::sync::Arc<Mutex<Connection>>>,
 }
 
 impl Db {
@@ -135,9 +136,9 @@ impl Db {
         } else {
             let r = Connection::open(file)?;
             configure(&r)?;
-            Some(Mutex::new(r))
+            Some(std::sync::Arc::new(Mutex::new(r)))
         };
-        Ok(Self { path: (!memory).then(|| file.to_path_buf()), writer: Mutex::new(writer), reader })
+        Ok(Self { path: (!memory).then(|| file.to_path_buf()), writer: std::sync::Arc::new(Mutex::new(writer)), reader })
     }
 
     pub fn path(&self) -> Option<&Path> {

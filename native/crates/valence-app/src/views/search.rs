@@ -351,11 +351,10 @@ impl Render for SearchView {
                     .child(div().mt(px(4.)).text_size(t.fs(13.5)).text_color(t.fg_2).child(if loaded && !none { sub } else { " ".into() })),
             )
             .child(switch)
-            .child(
-                div()
-                    .ml_auto()
-                    .child(button("search-tidal", "Search TIDAL").icon(Icon::Wave).on_click(|_, _, cx| state::navigate(cx, Route::Tidal))),
-            );
+            .child(div().ml_auto().child(button("search-tidal", "Search TIDAL").icon(Icon::Wave).on_click({
+                let q = q.clone();
+                move |_, _, cx| state::navigate(cx, Route::tidal_page("search", q.clone()))
+            })));
         let mut children: Vec<AnyElement> = vec![head.into_any_element()];
         if !loaded {
             children.push(loading(&t));

@@ -14,6 +14,12 @@ path = "src/main.rs"
 valence-core.workspace = true
 valence-audio.workspace = true
 valence-metadata.workspace = true
+valence-import.workspace = true
+valence-sources.workspace = true
+reqwest.workspace = true
+url.workspace = true
+base64.workspace = true
+chrono.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -37,6 +43,7 @@ windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Threading",

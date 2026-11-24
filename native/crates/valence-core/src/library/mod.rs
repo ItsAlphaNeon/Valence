@@ -267,6 +267,27 @@ impl Library {
         PlaylistStore::new(&self.db, &self.env.library_root)
     }
 
+    /// Cross-device import locks (`.valence/locks`).
+    pub fn claims(&self) -> &Claims {
+        &self.claims
+    }
+
+    /// Playlists follow a file that moved (an import upgrade landed at another path).
+    pub fn path_moved(&self, from_rel: &str, to_rel: &str) -> Result<()> {
+        self.playlist_store().path_moved(from_rel, to_rel)
+    }
+
+    /// Drops a file from the index right away (an import is about to replace it).
+    pub fn remove_from_index(&self, rel: &str) -> Result<bool> {
+        let conn = self.db.write();
+        self.indexer.lock().remove_by_path(&conn, rel)
+    }
+
+    /// Appends an event to this device's `<name>.jsonl` log (the import ledger).
+    pub fn append_log(&self, name: &str, event: serde_json::Map<String, serde_json::Value>) -> Result<()> {
+        self.device_log.append(name, event, None).map(|_| ())
+    }
+
     /// The library path template (`library.template` setting).
     pub fn template(&self) -> String {
         self.settings.get_or("library.template", DEFAULT_TEMPLATE.to_string())

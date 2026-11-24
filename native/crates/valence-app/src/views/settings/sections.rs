@@ -1,6 +1,6 @@
 //! The Settings sections (ports of `views/settings/sections/*.tsx`).
 
-use std::rc::Rc;
+use crate::ui::spinner;
 
 use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement,
@@ -13,6 +13,7 @@ use crate::ui::truncated;
 use crate::{
     backend::{EQ_PRESETS, PlayerCommand},
     format,
+    sources::Src,
     state::{ToastKind, backend, cmd, playback},
     theme::{ACCENTS, ArtTheme, Rgb, builtin_themes},
     ui::{mouse_tracker, tooltip},
@@ -33,12 +34,6 @@ pub fn render(v: &mut SettingsView, window: &mut Window, cx: &mut Context<Settin
         "discord" => discord(v, window, cx),
         _ => about(v, cx),
     }
-}
-
-fn phase2(cx: &App, what: &str) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
-    let what = what.to_string();
-    let _ = cx;
-    move |_, _, cx| state::toast(cx, format!("{what} is not in the native build yet"), ToastKind::Info)
 }
 
 fn library(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
@@ -142,7 +137,7 @@ fn archive(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
                     Some(
                         button("archive-choose", "Choose…")
                             .icon(Icon::Folder)
-                            .on_click(phase2(cx, "Choosing the archive folder"))
+                            .on_click(|_, _, cx| choose_archive_dir(cx))
                             .into_any_element(),
                     ),
                     &t,
@@ -162,9 +157,43 @@ fn archive(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     ]
 }
 
+/// Folder picker → the archive moves pending masters there and imports use it from now on.
+fn choose_archive_dir(cx: &mut App) {
+    let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some("Choose where lossless masters are kept (not synced)".into()),
+    });
+    cx.spawn(async move |cx| {
+        let Ok(Ok(Some(paths))) = rx.await else { return };
+        let Some(dir) = paths.into_iter().next() else { return };
+        let _ = cx.update(|cx| {
+            if crate::imports::service(cx).is_none() {
+                state::toast(cx, "Choosing the archive folder needs the real library", ToastKind::Info);
+                return;
+            }
+            let shown = dir.to_string_lossy().into_owned();
+            crate::imports::run(
+                cx,
+                "Couldn’t use that folder",
+                move |svc| Ok(svc.set_archive_dir(dir)),
+                move |_, cx| {
+                    app_state(cx).update(cx, |s, cx| {
+                        s.settings.insert("archive.dir".into(), Value::String(shown.clone()));
+                        cx.notify();
+                    });
+                    state::toast(cx, format!("Lossless masters now go to {shown}"), ToastKind::Ok);
+                },
+            );
+        });
+    })
+    .detach();
+}
+
 fn inbox(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let t = theme(cx);
-    let inbox = std::env::var("VALENCE_INBOX").ok();
+    let inbox = crate::imports::service(cx).map(|s| s.inbox_info().dir).or_else(|| std::env::var("VALENCE_INBOX").ok());
     vec![
         section_head(Icon::Inbox, "Inbox", Some("Drop music in the Inbox folder and Valence imports it."), &t),
         card(
@@ -186,7 +215,7 @@ fn inbox(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
             Some("How it works"),
             None,
             vec![note(
-                "The import pipeline (Inbox watching, queue, Needs Review, reports) comes to the native build in the next phase; the setting above is shared with it.",
+                "Files, folders and zips are imported once they stop changing, then the originals move to the Imported folder inside the Inbox. Follow them in Import.",
                 &t,
             )],
             &t,
@@ -310,8 +339,70 @@ fn metadata(v: &mut SettingsView, window: &mut Window, cx: &mut Context<Settings
     ]
 }
 
-fn account_card(mark: &str, name: &str, desc: &str, extra: Vec<AnyElement>, cx: &App) -> AnyElement {
+/// "Downloads are paused: …" with Resume, when the import pipeline paused this source.
+fn paused_notice(src: Src, cx: &App) -> Option<AnyElement> {
     let t = theme(cx);
+    let reason = crate::sources::paused(src, cx)?;
+    Some(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .my(px(8.))
+            .px(px(12.))
+            .py(px(8.))
+            .rounded(px(8.))
+            .bg(t.warn.opacity(0.12))
+            .text_size(px(12.5))
+            .text_color(t.warn)
+            .child(ic(Icon::Warning, 14., t.warn))
+            .child(div().flex_1().min_w_0().child(format!("Downloads are paused: {reason}")))
+            .child(
+                button(SharedString::from(format!("resume-{}", src.key())), "Resume")
+                    .small()
+                    .on_click(move |_, _, cx| crate::sources::resume(cx, src)),
+            )
+            .into_any_element(),
+    )
+}
+
+struct Account {
+    mark: &'static str,
+    name: &'static str,
+    /// None while the status is loading.
+    logged_in: Option<bool>,
+    detail: Option<String>,
+    busy: bool,
+    login: fn(&mut App),
+    logout: fn(&mut App),
+}
+
+fn account_card(a: Account, extra: Vec<AnyElement>, cx: &App) -> AnyElement {
+    let t = theme(cx);
+    let status: AnyElement = match a.logged_in {
+        None => div().text_color(t.fg_3).child("Checking…").into_any_element(),
+        Some(on) => {
+            let dot = div().size(px(7.)).rounded_full().bg(if on { t.ok } else { t.fg_3 });
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(dot)
+                .child(if on { "Signed in" } else { "Not signed in" })
+                .when_some(a.detail.filter(|d| on && !d.is_empty()), |d, x| d.child(div().text_color(t.fg_3).child(format!("· {x}"))))
+                .into_any_element()
+        }
+    };
+    let id = SharedString::from(format!("acct-{}", a.name));
+    let action: AnyElement = if a.busy {
+        spinner(16., &t).into_any_element()
+    } else if a.logged_in == Some(true) {
+        let f = a.logout;
+        button(id, "Log Out").on_click(move |_, _, cx| f(cx)).into_any_element()
+    } else {
+        let f = a.login;
+        button(id, "Log In…").primary().disabled(a.logged_in.is_none()).on_click(move |_, _, cx| f(cx)).into_any_element()
+    };
     let head = div()
         .flex()
         .items_center()
@@ -326,85 +417,420 @@ fn account_card(mark: &str, name: &str, desc: &str, extra: Vec<AnyElement>, cx: 
                 .items_center()
                 .justify_center()
                 .font_weight(gpui::FontWeight::BOLD)
-                .child(mark.to_string()),
+                .child(a.mark),
         )
         .child(
             div()
                 .flex_1()
-                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(name.to_string()))
-                .child(div().text_size(px(12.5)).text_color(t.fg_2).child(desc.to_string())),
+                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(a.name))
+                .child(div().text_size(px(12.5)).text_color(t.fg_2).child(status)),
         )
-        .child(button(SharedString::from(format!("acct-{name}")), "Sign in").primary().on_click(phase2(cx, &format!("{name} sign-in"))));
+        .child(action);
     let mut rows = vec![head.into_any_element()];
     rows.extend(extra);
     card(None, None, rows, &t)
+}
+
+fn card_note(text: &str, t: &Theme) -> AnyElement {
+    div().pt(px(10.)).pb(px(6.)).text_size(px(12.5)).text_color(t.fg_2).child(text.to_string()).into_any_element()
 }
 
 fn accounts(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let t = theme(cx);
     let id = text_setting(v, "tidal.clientId", "Built-in", window, cx);
     let secret = text_setting(v, "tidal.clientSecret", "Built-in", window, cx);
-    vec![
-        section_head(
-            Icon::User,
-            "Accounts",
-            Some("Sign in to download what you own or stream. Sign-in and downloads come to the native build in the next phase."),
-            &t,
-        ),
-        account_card(
-            "T",
-            "TIDAL",
-            "Not signed in",
-            vec![stack_row("Client ID", None, id, &t), stack_row("Client secret", None, secret, &t)],
-            cx,
-        ),
-        account_card("b", "Bandcamp", "Not signed in", vec![], cx),
-    ]
+    let have = crate::sources::service(cx).is_some();
+    let (tidal, bandcamp) = {
+        let m = crate::sources::model(cx).read(cx);
+        let tidal = Account {
+            mark: "T",
+            name: "TIDAL",
+            logged_in: if have {
+                m.tidal.status.as_ref().map(|s| s.logged_in).or(m.tidal.error.as_ref().map(|_| false))
+            } else {
+                Some(false)
+            },
+            detail: m.tidal.status.as_ref().map(|s| {
+                [s.country_code.clone(), s.user_id.as_ref().map(|u| format!("user {u}"))]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            }),
+            busy: m.tidal.logging_in,
+            login: crate::sources::tidal_login,
+            logout: crate::sources::tidal_logout,
+        };
+        let bandcamp = Account {
+            mark: "b",
+            name: "Bandcamp",
+            logged_in: if have {
+                m.bandcamp.status.as_ref().map(|s| s.logged_in).or(m.bandcamp.error.as_ref().map(|_| false))
+            } else {
+                Some(false)
+            },
+            detail: m.bandcamp.status.as_ref().and_then(|s| s.username.clone().or(s.fan_id.map(|f| format!("fan {f}")))),
+            busy: m.bandcamp.logging_in,
+            login: crate::sources::bandcamp_login,
+            logout: crate::sources::bandcamp_logout,
+        };
+        (tidal, bandcamp)
+    };
+    let mut tidal_rows = vec![card_note(
+        "Browse your TIDAL favorites and download albums in lossless quality. Logging in opens TIDAL’s own sign-in page in a separate window.",
+        &t,
+    )];
+    tidal_rows.extend(paused_notice(Src::Tidal, cx));
+    tidal_rows.push(
+        div()
+            .pt(px(12.))
+            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Advanced"))
+            .child(card_note(
+                "TIDAL occasionally retires the app credentials Valence signs in with. If logins start failing, paste a newer client ID and secret here; leave both empty to use the built-in pair. Log out and back in after changing them.",
+                &t,
+            ))
+            .into_any_element(),
+    );
+    tidal_rows.push(stack_row("Client ID", None, id, &t));
+    tidal_rows.push(stack_row("Client secret", None, secret, &t));
+    let mut bc_rows = vec![card_note(
+        "See your Bandcamp purchases and download the ones missing from your library. Valence downloads FLAC and files it like any other import.",
+        &t,
+    )];
+    bc_rows.extend(paused_notice(Src::Bandcamp, cx));
+    let mut out = vec![section_head(
+        Icon::User,
+        "Accounts",
+        Some("Sign-ins stay on this computer — they aren’t synced to your other devices with the library."),
+        &t,
+    )];
+    if !have {
+        out.push(note("Signing in needs the real library; this build is running without the source services.", &t));
+    }
+    out.push(account_card(tidal, tidal_rows, cx));
+    out.push(account_card(bandcamp, bc_rows, cx));
+    out
 }
 
 fn siivagunner(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+    use valence_sources::youtube::service::{AUTOSYNC_KEY, PLAYLIST_KEY};
     let t = theme(cx);
-    let url = text_setting(v, "rips.youtube.playlist", "https://www.youtube.com/playlist?list=…", window, cx);
+    v.ensure_seasons(cx);
+    let url = text_setting(v, PLAYLIST_KEY, "https://www.youtube.com/playlist?list=…", window, cx);
+    let status = crate::sources::model(cx).read(cx).youtube.clone();
+    let syncing = crate::sources::youtube_syncing(cx);
+    let has_url = status.as_ref().and_then(|s| s.playlist_url.as_ref()).is_some();
+    let last = match status.as_ref().and_then(|s| s.last_sync) {
+        Some(ts) => format!(
+            "Last synced {}{}",
+            format::relative_time(Some(ts as i64)),
+            status.as_ref().and_then(|s| s.summary.as_ref()).map(|s| format!(" · {s}")).unwrap_or_default()
+        ),
+        None => "Not synced yet".into(),
+    };
+    let mut yt = vec![
+        stack_row(
+            "Playlist link",
+            Some("A public playlist of SiIvaGunner uploads. Videos from other channels in it are skipped.".into()),
+            url,
+            &t,
+        ),
+        toggle_row(
+            AUTOSYNC_KEY,
+            true,
+            "Sync automatically",
+            Some("On startup and every 6 hours, on this computer. New uploads in the playlist download on their own."),
+            cx,
+        ),
+        row(
+            "Sync now",
+            Some(last),
+            Some(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        button("yt-show", "Show Playlist")
+                            .small()
+                            .ghost()
+                            .on_click(|_, _, cx| state::navigate(cx, Route::Hqrip { tab: Some("youtube".into()) })),
+                    )
+                    .child(
+                        button("yt-sync", if syncing { "Syncing…" } else { "Sync Now" })
+                            .icon(Icon::Refresh)
+                            .disabled(!has_url || syncing)
+                            .on_click(|_, _, cx| crate::sources::youtube_sync(cx)),
+                    )
+                    .into_any_element(),
+            ),
+            &t,
+        ),
+    ];
+    if let Some(e) = status.as_ref().and_then(|s| s.error.clone()) {
+        yt.push(
+            div()
+                .my(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(8.))
+                .bg(t.warn.opacity(0.12))
+                .text_color(t.warn)
+                .text_size(px(12.5))
+                .child(e)
+                .into_any_element(),
+        );
+    }
+    yt.extend(paused_notice(Src::Youtube, cx));
     vec![
         section_head(
             Icon::Star,
             "SiIvaGunner",
-            Some("High Quality Rips live in their own section and folder. Season albums come from a YouTube playlist."),
+            Some(
+                "High Quality Rips live in their own section of the library. Rip albums come from the official highquality.rip and SGFR mirrors (Get Rips); single rips come from your YouTube playlist and are filed into one album per channel season.",
+            ),
             &t,
         ),
-        card(
-            Some("YouTube playlist"),
-            None,
-            vec![
-                stack_row(
-                    "Playlist link",
-                    Some("A public playlist of SiIvaGunner uploads. Videos from other channels in it are skipped.".into()),
-                    url,
-                    &t,
-                ),
-                toggle_row(
-                    "rips.youtube.autosync",
-                    true,
-                    "Sync automatically",
-                    Some("On startup and every 6 hours, on this computer. New uploads in the playlist download on their own."),
-                    cx,
-                ),
-                row(
-                    "Sync now",
-                    Some("Syncing and downloading come to the native build in the next phase.".into()),
-                    Some(button("yt-sync", "Sync now").icon(Icon::Refresh).on_click(phase2(cx, "YouTube sync")).into_any_element()),
-                    &t,
-                ),
-            ],
-            &t,
-        ),
-        card(
-            Some("Seasons"),
-            None,
-            vec![note("The season table (names, start dates, covers) is edited here once the YouTube sync is ported.", &t)],
-            &t,
-        ),
+        card(Some("YouTube playlist"), None, yt, &t),
+        seasons_card(v, window, cx),
     ]
+}
+
+fn seasons_card(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> AnyElement {
+    let t = theme(cx);
+    let dirty = v.season_draft.is_some();
+    let busy = v.seasons_busy;
+    let aside: Option<AnyElement> = if dirty {
+        Some(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(button("seasons-discard", "Discard").small().ghost().disabled(busy).on_click(cx.listener(|v, _, w, cx| {
+                    v.season_draft = None;
+                    // Put the fields back to the saved values; drop the ones for unsaved new rows.
+                    let saved: Vec<_> = v.seasons.iter().flatten().map(|s| s.season.clone()).collect();
+                    v.season_inputs.retain(|k, _| saved.iter().any(|s| &s.key == k));
+                    for s in &saved {
+                        if let Some((n, d)) = v.season_inputs.get(&s.key) {
+                            text_input::set_value(n, &s.name, w, cx);
+                            text_input::set_value(d, &s.start, w, cx);
+                        }
+                    }
+                    v.season_draft = None;
+                    cx.notify()
+                })))
+                .child(
+                    button("seasons-save", if busy { "Saving…" } else { "Save Changes" })
+                        .small()
+                        .primary()
+                        .disabled(busy)
+                        .on_click(cx.listener(|v, _, _, cx| save_seasons(v, cx))),
+                )
+                .into_any_element(),
+        )
+    } else if busy {
+        Some(spinner(14., &t).into_any_element())
+    } else {
+        None
+    };
+    let mut rows = vec![card_note(
+        "A YouTube rip goes into the latest season that started on or before its upload date. Covers apply right away; name and date changes apply when you save.",
+        &t,
+    )];
+    if crate::sources::service(cx).is_none() {
+        rows.push(note("The season table needs the real library.", &t));
+        return card(Some("Seasons"), aside, rows, &t);
+    }
+    if v.seasons.is_none() {
+        rows.push(div().py(px(12.)).child(spinner(18., &t)).into_any_element());
+        return card(Some("Seasons"), aside, rows, &t);
+    }
+    let defs = v.season_rows();
+    for def in &defs {
+        let meta = v.seasons.iter().flatten().find(|s| s.season.key == def.key).cloned();
+        let (name, start) = v.season_fields(def, window, cx);
+        let cover = meta.as_ref().and_then(|m| v.season_cover(&def.key, &m.cover));
+        let (fname, fstart) = (text_input::is_focused(&name, window, cx), text_input::is_focused(&start, window, cx));
+        let key = def.key.clone();
+        let mut actions = div().flex().gap(px(6.)).w(px(150.)).justify_end();
+        if meta.is_some() {
+            let k = key.clone();
+            actions = actions.child(
+                button(SharedString::from(format!("season-cover-{key}")), "Cover…")
+                    .small()
+                    .disabled(busy)
+                    .on_click(cx.listener(move |_, _, _, cx| pick_season_cover(k.clone(), cx))),
+            );
+        }
+        if meta.as_ref().is_some_and(|m| m.custom_cover) {
+            let k = key.clone();
+            actions = actions.child(
+                button(SharedString::from(format!("season-reset-{key}")), "Reset")
+                    .small()
+                    .ghost()
+                    .disabled(busy)
+                    .on_click(cx.listener(move |v, _, _, cx| set_season_cover(v, k.clone(), None, cx))),
+            );
+        }
+        if meta.is_none() {
+            let k = key.clone();
+            actions = actions.child(button(SharedString::from(format!("season-rm-{key}")), "Remove").small().ghost().on_click(
+                cx.listener(move |v, _, _, cx| {
+                    let rows: Vec<_> = v.season_rows().into_iter().filter(|r| r.key != k).collect();
+                    v.season_inputs.remove(&k);
+                    v.season_draft = Some(rows);
+                    cx.notify()
+                }),
+            ));
+        }
+        rows.push(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .py(px(8.))
+                .child(match cover {
+                    Some(img) => gpui::img(img).size(px(36.)).rounded(px(4.)).into_any_element(),
+                    None => div().size(px(36.)).rounded(px(4.)).bg(t.surface_2).into_any_element(),
+                })
+                .child(div().flex_1().min_w_0().child(text_input::boxed(&name, fname, None, &t)))
+                .child(div().w(px(130.)).child(text_input::boxed(&start, fstart, None, &t)))
+                .child(
+                    div()
+                        .w(px(64.))
+                        .text_right()
+                        .text_size(px(12.5))
+                        .text_color(t.fg_3)
+                        .child(meta.as_ref().map(|m| format::plural(m.tracks as u64, "rip")).unwrap_or_else(|| "new".into())),
+                )
+                .child(actions)
+                .into_any_element(),
+        );
+    }
+    rows.push(
+        div()
+            .py(px(10.))
+            .child(button("season-add", "Add Season").small().icon(Icon::Plus).on_click(cx.listener(|v, _, _, cx| {
+                let mut rows = v.season_rows();
+                let n = rows.len() + 1;
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                rows.push(valence_sources::youtube::SeasonDef { key: format!("s{now:x}"), name: format!("Season {n}"), start: today() });
+                v.season_draft = Some(rows);
+                cx.notify()
+            })))
+            .into_any_element(),
+    );
+    card(Some("Seasons"), aside, rows, &t)
+}
+
+/// Today as YYYY-MM-DD (UTC).
+fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0) as i64;
+    // Civil-from-days (Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn valid_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && s.split('-').all(|p| p.chars().all(|c| c.is_ascii_digit()))
+        && matches!(s[5..7].parse::<u8>(), Ok(1..=12))
+        && matches!(s[8..10].parse::<u8>(), Ok(1..=31))
+}
+
+fn save_seasons(v: &mut SettingsView, cx: &mut Context<SettingsView>) {
+    let Some(draft) = v.season_draft.clone() else { return };
+    if let Some(bad) = draft.iter().find(|s| s.name.trim().is_empty() || !valid_date(s.start.trim())) {
+        let what = if bad.name.trim().is_empty() {
+            "Every season needs a name".to_string()
+        } else {
+            format!("“{}” isn’t a date (YYYY-MM-DD)", bad.start)
+        };
+        state::toast(cx, what, ToastKind::Error);
+        return;
+    }
+    let defs: Vec<_> = draft
+        .into_iter()
+        .map(|s| valence_sources::youtube::SeasonDef { key: s.key, name: s.name.trim().to_string(), start: s.start.trim().to_string() })
+        .collect();
+    v.seasons_busy = true;
+    cx.notify();
+    let me = cx.entity().downgrade();
+    crate::sources::call(
+        cx,
+        move |s| s.youtube.set_seasons(&defs),
+        move |r, cx| {
+            let _ = me.update(cx, |v, cx| {
+                v.seasons_busy = false;
+                if let Ok(info) = &r {
+                    v.seasons = Some(info.clone());
+                    v.season_draft = None;
+                }
+                cx.notify()
+            });
+            match r {
+                Ok(_) => state::toast(cx, "Seasons saved · rips re-filed where their season changed", ToastKind::Ok),
+                Err(e) => state::toast(cx, e.message, ToastKind::Error),
+            }
+        },
+    );
+}
+
+fn pick_season_cover(key: String, cx: &mut Context<SettingsView>) {
+    let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some("Choose a season cover".into()),
+    });
+    cx.spawn(async move |this, cx| {
+        let Ok(Ok(Some(paths))) = rx.await else { return };
+        let Some(path) = paths.into_iter().next() else { return };
+        let data = cx.background_spawn(async move { std::fs::read(&path) }).await;
+        let _ = this.update(cx, |v, cx| match data {
+            Ok(bytes) => set_season_cover(v, key, Some(bytes), cx),
+            Err(e) => state::toast(cx, format!("Couldn’t read that image: {e}"), ToastKind::Error),
+        });
+    })
+    .detach();
+}
+
+fn set_season_cover(v: &mut SettingsView, key: String, data: Option<Vec<u8>>, cx: &mut Context<SettingsView>) {
+    v.seasons_busy = true;
+    cx.notify();
+    let set = data.is_some();
+    let me = cx.entity().downgrade();
+    crate::sources::call(
+        cx,
+        move |s| s.youtube.set_season_cover(&key, data.as_deref()),
+        move |r, cx| {
+            let _ = me.update(cx, |v, cx| {
+                v.seasons_busy = false;
+                if let Ok(info) = &r {
+                    v.seasons = Some(info.clone());
+                }
+                cx.notify()
+            });
+            match r {
+                Ok(_) => state::toast(
+                    cx,
+                    if set { "Cover set · embedded into every rip of that season" } else { "Back to the placeholder cover" },
+                    ToastKind::Ok,
+                ),
+                Err(e) => state::toast(cx, e.message, ToastKind::Error),
+            }
+        },
+    );
 }
 
 const BAND_FREQS: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -1162,6 +1588,3 @@ fn about(v: &mut SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement
         ),
     ]
 }
-
-#[allow(dead_code)]
-fn _unused(_: Rc<()>) {}

@@ -285,6 +285,55 @@ impl Shell {
     }
 }
 
+/// The open yes/no dialog, if any.
+fn render_confirm(cx: &mut App) -> Option<gpui::AnyElement> {
+    let c = app_state(cx).read(cx).confirm.clone()?;
+    let t = theme(cx);
+    let close = |cx: &mut App| {
+        app_state(cx).update(cx, |s, cx| {
+            s.confirm = None;
+            cx.notify();
+        })
+    };
+    let on_ok = c.on_ok.clone();
+    let mut ok = button("confirm-ok", c.ok.clone()).primary().on_click(move |_, w, cx| {
+        close(cx);
+        on_ok(w, cx);
+    });
+    if let Some(i) = c.ok_icon {
+        ok = ok.icon(i);
+    }
+    Some(
+        modal("confirm", c.title.clone(), 440., &t)
+            .child(div().px(px(24.)).pt(px(4.)).pb(px(8.)).flex().flex_col().gap(px(10.)).text_size(t.fs(14.)).text_color(t.fg_2).children(
+                c.body.iter().map(|line| {
+                    match line.strip_prefix("• ") {
+                        Some(item) => div()
+                            .flex()
+                            .gap(px(8.))
+                            .pl(px(6.))
+                            .child(div().text_color(t.fg_3).child("•"))
+                            .child(div().flex_1().child(SharedString::from(item.to_string())))
+                            .into_any_element(),
+                        None => div().child(line.clone()).into_any_element(),
+                    }
+                }),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.))
+                    .px(px(20.))
+                    .pt(px(14.))
+                    .pb(px(18.))
+                    .child(button("confirm-cancel", "Cancel").ghost().on_click(move |_, _, cx| close(cx)))
+                    .child(ok),
+            )
+            .into_any_element(),
+    )
+}
+
 /// A centered modal card on a dim scrim (`.modal`); the header has the title and a close button.
 pub fn modal(id: &'static str, title: impl Into<SharedString>, width: f32, t: &crate::theme::Theme) -> gpui::Stateful<gpui::Div> {
     let title = title.into();
@@ -326,6 +375,7 @@ pub fn modal(id: &'static str, title: impl Into<SharedString>, width: f32, t: &c
                 .child(ui::IconButton::new((id, 0usize), Icon::Close).title("Close").on_click(|_, _, cx| {
                     app_state(cx).update(cx, |s, cx| {
                         s.prompt = None;
+                        s.confirm = None;
                         s.get_info = None;
                         s.shortcuts = false;
                         cx.notify();
@@ -498,6 +548,11 @@ impl Render for Shell {
                     })
                 }
             })
+            // Music, folders and zips dropped anywhere on the window are imported.
+            .on_drop(|paths: &gpui::ExternalPaths, _, cx| {
+                crate::imports::import_paths(cx, paths.paths().to_vec());
+                state::navigate(cx, state::Route::Import { tab: Some(state::ImportTab::Queue), report: None });
+            })
             .on_mouse_down(MouseButton::Navigate(gpui::NavigationDirection::Back), {
                 let a = a.clone();
                 move |_, _, cx| a.update(cx, |s, cx| s.go_back(cx))
@@ -532,7 +587,16 @@ impl Render for Shell {
                 d.child(gpui::deferred(div().absolute().top_0().left_0().size_full().child(o)).with_priority(7))
             });
         let prompt = self.render_prompt(window, cx);
-        root.when_some(prompt, |d, p| {
+        let confirm = render_confirm(cx);
+        root.when_some(confirm, |d, c| {
+            d.child(scrim(c, |_, cx| {
+                app_state(cx).update(cx, |s, cx| {
+                    s.confirm = None;
+                    cx.notify();
+                })
+            }))
+        })
+        .when_some(prompt, |d, p| {
             d.child(scrim(p, |_, cx| {
                 app_state(cx).update(cx, |s, cx| {
                     s.prompt = None;

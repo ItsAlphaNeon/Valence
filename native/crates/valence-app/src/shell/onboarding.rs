@@ -138,10 +138,10 @@ impl Render for Onboarding {
                         Icon::Inbox,
                         "Import files",
                         "Drop folders or zips on the window, or use the Inbox",
-                        Route::Import,
+                        Route::import(),
                     ))
-                    .child(tile("ob-tidal", Icon::Wave, "TIDAL", "Download what you stream", Route::Tidal))
-                    .child(tile("ob-bc", Icon::Store, "Bandcamp", "Your purchases", Route::Bandcamp))
+                    .child(tile("ob-tidal", Icon::Wave, "TIDAL", "Download what you stream", Route::tidal()))
+                    .child(tile("ob-bc", Icon::Store, "Bandcamp", "Your purchases", Route::bandcamp()))
                     .child(tile(
                         "ob-rips",
                         Icon::Download,

@@ -17,10 +17,12 @@
 mod assets;
 mod backend;
 mod format;
+mod imports;
 mod migrate;
 mod mini;
 mod platform;
 mod shell;
+mod sources;
 mod state;
 mod theme;
 mod tray;
@@ -183,19 +185,20 @@ fn main() {
                     });
                     cx.background_executor().timer(Duration::from_millis(500)).await;
                 }
-                let _ = win.update(cx, |_, window, _| {
-                    if let Err(e) = platform::capture(window, &path) {
-                        tracing::error!("screenshot failed: {e:#}");
-                    } else {
-                        tracing::info!("screenshot saved to {}", path.display());
-                    }
-                });
+                let hwnd = win.update(cx, |_, window, _| platform::hwnd_raw(window)).ok().flatten();
+                match hwnd.map(|h| platform::capture(h, &path)) {
+                    Some(Ok(())) => tracing::info!("screenshot saved to {}", path.display()),
+                    Some(Err(e)) => tracing::error!("screenshot failed: {e:#}"),
+                    None => tracing::error!("screenshot failed: no window handle"),
+                }
                 if let Some(m) = cx.update(|cx| mini::window(cx)).ok().flatten() {
                     let mp = path.with_file_name(format!(
                         "{}-mini.png",
                         path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
                     ));
-                    let _ = m.update(cx, |_, window, _| platform::capture(window, &mp));
+                    if let Some(h) = m.update(cx, |_, window, _| platform::hwnd_raw(window)).ok().flatten() {
+                        let _ = platform::capture(h, &mp);
+                    }
                 }
                 let _ = cx.update(|cx| cx.quit());
             })

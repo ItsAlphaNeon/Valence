@@ -1,6 +1,6 @@
 //! The SiivaGunner section (port of `views/rips/RipsView.tsx` and `GameView`): Seasons / Albums /
 //! Games / Songs chips over season albums (YouTube rips), rip albums (highquality.rip and SGFR), the
-//! games that have rips, and every rip as one song list. Get Rips (downloads) is phase 2.
+//! games that have rips, and every rip as one song list. Get Rips (downloads) is `sources::get_rips`.
 
 use std::rc::Rc;
 

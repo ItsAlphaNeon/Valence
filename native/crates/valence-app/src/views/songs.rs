@@ -83,9 +83,9 @@ pub fn library_empty(cx: &App) -> gpui::AnyElement {
                     div()
                         .flex()
                         .gap(px(8.))
-                        .child(button("le-import", "Import").primary().icon(Icon::Inbox).on_click(|_, _, cx| state::navigate(cx, Route::Import)))
-                        .child(button("le-tidal", "TIDAL").icon(Icon::Wave).on_click(|_, _, cx| state::navigate(cx, Route::Tidal)))
-                        .child(button("le-bc", "Bandcamp").icon(Icon::Disc).on_click(|_, _, cx| state::navigate(cx, Route::Bandcamp))),
+                        .child(button("le-import", "Import").primary().icon(Icon::Inbox).on_click(|_, _, cx| state::navigate(cx, Route::import())))
+                        .child(button("le-tidal", "TIDAL").icon(Icon::Wave).on_click(|_, _, cx| state::navigate(cx, Route::tidal())))
+                        .child(button("le-bc", "Bandcamp").icon(Icon::Disc).on_click(|_, _, cx| state::navigate(cx, Route::bandcamp()))),
                 )
                 .into_any_element(),
         ),

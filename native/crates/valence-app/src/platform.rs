@@ -7,16 +7,17 @@ mod imp {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Dwm::{
-        DWM_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-        DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute,
+        DWM_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea,
+        DwmSetWindowAttribute,
     };
     use windows::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
-        DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
+        GetDIBits, ReleaseDC, SelectObject,
     };
+    use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
     use windows::Win32::UI::Controls::MARGINS;
     use windows::Win32::UI::WindowsAndMessaging::{
-        HWND_NOTOPMOST, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+        GetClientRect, HWND_NOTOPMOST, HWND_TOPMOST, SET_WINDOW_POS_FLAGS, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
     };
 
     pub fn hwnd(window: &gpui::Window) -> Option<HWND> {
@@ -152,20 +153,29 @@ mod imp {
         }
     }
 
-    /// Copies the window's pixels from the screen into a PNG (the window must be visible).
-    pub fn capture(window: &gpui::Window, path: &std::path::Path) -> anyhow::Result<()> {
-        let hwnd = hwnd(window).ok_or_else(|| anyhow::anyhow!("no window handle"))?;
+    /// Renders the window's own pixels into a PNG. Works while other windows cover it, and never
+    /// brings it to the front (nothing else on the screen is captured).
+    ///
+    /// `hwnd` comes from [`hwnd_raw`]; call this outside any GPUI update, since rendering re-enters
+    /// the window procedure.
+    pub fn capture(hwnd: isize, path: &std::path::Path) -> anyhow::Result<()> {
+        let hwnd = HWND(hwnd as *mut _);
         unsafe {
-            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
-            let _ = SetForegroundWindow(hwnd);
             let mut r = RECT::default();
-            DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, std::mem::size_of::<RECT>() as u32)?;
+            GetClientRect(hwnd, &mut r)?;
             let (w, h) = (r.right - r.left, r.bottom - r.top);
             let screen = GetDC(None);
             let mem = CreateCompatibleDC(Some(screen));
             let bmp = CreateCompatibleBitmap(screen, w, h);
             let old = SelectObject(mem, bmp.into());
-            BitBlt(mem, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY | CAPTUREBLT)?;
+            // PW_CLIENTONLY | PW_RENDERFULLCONTENT (DirectX content included).
+            if !PrintWindow(hwnd, mem, PRINT_WINDOW_FLAGS(1 | 2)).as_bool() {
+                SelectObject(mem, old);
+                let _ = DeleteObject(bmp.into());
+                let _ = DeleteDC(mem);
+                ReleaseDC(None, screen);
+                anyhow::bail!("PrintWindow failed");
+            }
             let mut info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -184,7 +194,6 @@ mod imp {
             let _ = DeleteObject(bmp.into());
             let _ = DeleteDC(mem);
             ReleaseDC(None, screen);
-            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
             for px in buf.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
                 px[3] = 255;
@@ -223,7 +232,7 @@ mod imp {
         None
     }
     pub fn set_always_on_top(_: &gpui::Window, _: bool) {}
-    pub fn capture(_: &gpui::Window, _: &std::path::Path) -> anyhow::Result<()> {
+    pub fn capture(_: isize, _: &std::path::Path) -> anyhow::Result<()> {
         anyhow::bail!("screenshots are Windows-only")
     }
     pub fn show_window(_: &gpui::Window) {}
