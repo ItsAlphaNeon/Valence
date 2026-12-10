@@ -45,7 +45,7 @@ pub fn open() -> anyhow::Result<Backend> {
     let inbox_dir = (cfg!(debug_assertions) && std::env::var_os("VALENCE_INBOX").is_none())
         .then(|| std::env::var_os("VALENCE_DATA_DIR").map(|d| std::path::PathBuf::from(d).join("Inbox")))
         .flatten();
-    let core = Core::open(EnvOptions { app_version: Some(env!("CARGO_PKG_VERSION").into()), inbox_dir, ..Default::default() })?;
+    let core = Core::open(EnvOptions { app_version: Some(crate::VERSION.into()), inbox_dir, ..Default::default() })?;
     tracing::info!("library at {}", core.env.library_root.display());
     let data_dir = core.env.data_dir.clone();
     let settings = core.settings.clone();
@@ -54,7 +54,7 @@ pub fn open() -> anyhow::Result<Backend> {
     // responses carry over.
     let meta = Arc::new(valence_metadata::MetadataService::new(valence_metadata::MetadataConfig {
         contact: setting_str(&settings, "metadata.mbContact").unwrap_or_default(),
-        app_version: env!("CARGO_PKG_VERSION").into(),
+        app_version: crate::VERSION.into(),
         acoustid_key: setting_str(&settings, "metadata.acoustidKey"),
         fpcalc: valence_core::platform::binaries::fpcalc_path(),
         cache_dir: Some(data_dir.join("cache").join("http")),
@@ -289,8 +289,8 @@ impl LibraryApi for CoreLibrary {
     fn art_color(&self, hash: &str) -> Option<Rgb> {
         self.core.library.art_color(hash).map(|c| Rgb { r: c.r as f32, g: c.g as f32, b: c.b as f32 })
     }
-    fn rescan(&self) {
-        let _ = ok("rescan", self.core.library.rescan(false));
+    fn rescan(&self, force: bool) -> Result<valence_core::model::ScanSummary, String> {
+        self.core.library.rescan(force).map_err(|e| e.to_string())
     }
     fn subscribe(&self) -> Receiver<LibraryEvent> {
         let (tx, rx) = unbounded();

@@ -14,6 +14,15 @@
 //! - `--get-info <id,id…>` opens Get Info for those tracks, and `--get-info-tab <tab>` picks its tab
 //!   (`details`, `sorting`, `lyrics`, `file`, `musicbrainz`; `musicbrainz` also runs the lookup).
 
+// Release builds are GUI apps on Windows (no console window); debug builds keep the console for logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+/// The app version: the packager's (nightlies) or the crate's.
+pub const VERSION: &str = match option_env!("VALENCE_BUILD_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 mod assets;
 mod backend;
 mod format;

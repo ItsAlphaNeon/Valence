@@ -64,6 +64,53 @@ pub fn template_vars(tags: &TrackTags) -> TemplateVars {
 static GROUPS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\]]*)\]|([^\[]+)").expect("static regex"));
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{([A-Za-z0-9_]+)\}").expect("static regex"));
 
+/// Tokens a library template may use, with what each inserts (shown in Settings).
+pub const TEMPLATE_TOKENS: &[(&str, &str)] = &[
+    ("albumartist_primary", "First album artist (Various Artists for compilations)"),
+    ("albumartist", "Full album-artist credit"),
+    ("artist", "Track artist"),
+    ("album", "Album title"),
+    ("year", "Release year"),
+    ("title", "Track title"),
+    ("track", "Track number, two digits"),
+    ("disc", "Disc number"),
+    ("genre", "Genre"),
+];
+
+/// Why a user-entered template can't be used, or None when it's fine (port of the Settings
+/// editor's `templateError`).
+pub fn template_error(t: &str) -> Option<String> {
+    if t.trim().is_empty() {
+        return Some("The template can\u{2019}t be empty.".into());
+    }
+    let mut depth = 0i32;
+    for ch in t.chars() {
+        match ch {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        if !(0..=1).contains(&depth) {
+            return Some("Optional groups use one level of [ \u{2026} ] brackets.".into());
+        }
+    }
+    if depth != 0 {
+        return Some("An optional group is missing its closing ].".into());
+    }
+    static ANY_TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(\w*)\}").expect("static regex"));
+    if let Some(c) = ANY_TOKEN.captures_iter(t).find(|c| !TEMPLATE_TOKENS.iter().any(|(k, _)| *k == &c[1])) {
+        return Some(format!("Unknown token: {{{}}}", &c[1]));
+    }
+    let literal = ANY_TOKEN.replace_all(t, "");
+    if literal.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\')) {
+        return Some("The template contains characters that aren\u{2019}t allowed in file names.".into());
+    }
+    if t.starts_with('/') || t.ends_with('/') || t.contains("//") {
+        return Some("Folders can\u{2019}t be empty \u{2014} check the slashes.".into());
+    }
+    None
+}
+
 /// Renders a template to raw (unsanitized) path segments.
 pub fn render_segments(template: &str, vars: &HashMap<String, Option<String>>) -> Vec<String> {
     let fill = |s: &str| -> (String, bool) {
@@ -140,6 +187,19 @@ mod tests {
         let mut t = TrackTags::default();
         f(&mut t);
         t
+    }
+
+    #[test]
+    fn template_errors() {
+        assert_eq!(template_error(DEFAULT_TEMPLATE), None);
+        assert_eq!(template_error(RIP_TEMPLATE), None);
+        assert!(template_error("  ").is_some());
+        assert!(template_error("{album}/[[{year}]]").unwrap().contains("one level"));
+        assert!(template_error("{album}/[{year}").unwrap().contains("closing"));
+        assert_eq!(template_error("{album}/{nope}").as_deref(), Some("Unknown token: {nope}"));
+        assert!(template_error("{album}:{title}").unwrap().contains("allowed"));
+        assert!(template_error("/{album}/{title}").unwrap().contains("slashes"));
+        assert!(template_error("{album}//{title}").unwrap().contains("slashes"));
     }
 
     #[test]

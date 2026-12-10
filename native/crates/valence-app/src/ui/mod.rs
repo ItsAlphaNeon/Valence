@@ -33,6 +33,15 @@ pub fn ic(icon: Icon, size: f32, color: Hsla) -> Svg {
     svg().path(icon.path()).size(px(size)).flex_none().text_color(color)
 }
 
+/// The system's monospace font (template fields, paths).
+pub const MONO: &str = if cfg!(windows) {
+    "Consolas"
+} else if cfg!(target_os = "macos") {
+    "Menlo"
+} else {
+    "DejaVu Sans Mono"
+};
+
 /// Plain text tooltip (the web build's `title=""`).
 pub struct Tooltip(SharedString);
 

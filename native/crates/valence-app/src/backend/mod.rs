@@ -71,7 +71,8 @@ pub trait LibraryApi: Send + Sync {
     fn art_original(&self, album_id: i64) -> Option<PathBuf>;
     /// One vibrant colour per art hash.
     fn art_color(&self, hash: &str) -> Option<Rgb>;
-    fn rescan(&self);
+    /// Rescans the library folder; `force` re-reads every file's tags.
+    fn rescan(&self, force: bool) -> Result<valence_core::model::ScanSummary, String>;
     fn subscribe(&self) -> Receiver<LibraryEvent>;
 
     fn settings_all(&self) -> HashMap<String, Value>;

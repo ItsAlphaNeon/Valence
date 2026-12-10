@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Valence
+Comment=Personal music library manager and player
+Exec=valence %U
+Icon=valence
+Terminal=false
+Categories=Audio;AudioVideo;Player;
+StartupWMClass=valence

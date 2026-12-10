@@ -13,6 +13,7 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::Value;
+use valence_core::shared::path_template;
 
 use crate::ui::truncated;
 use crate::{
@@ -67,6 +68,9 @@ pub struct SettingsView {
     scroll: ScrollHandle,
     /// Text fields bound to setting keys (created on first render of their row).
     inputs: HashMap<&'static str, Entity<InputState>>,
+    /// The saved value each text field last showed, so a change made elsewhere (settings loading,
+    /// another device) refreshes the field without clobbering typing in progress.
+    input_synced: HashMap<&'static str, String>,
     pub(crate) drags: HashMap<&'static str, f32>,
     pub(crate) info: Vec<(String, String)>,
     /// SiIvaGunner season table: what the service has, the unsaved edit, and its text fields.
@@ -99,6 +103,7 @@ impl SettingsView {
             section: resolve(section.as_deref()),
             scroll,
             inputs: HashMap::new(),
+            input_synced: HashMap::new(),
             drags: HashMap::new(),
             info: vec![],
             seasons: None,
@@ -203,10 +208,17 @@ impl SettingsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(i) = self.inputs.get(key) {
-            return i.clone();
+        let v = saved_text(key, cx);
+        if let Some(i) = self.inputs.get(key).cloned() {
+            if self.input_synced.get(key) != Some(&v) {
+                if !text_input::is_focused(&i, window, cx) {
+                    text_input::set_value(&i, &v, window, cx);
+                }
+                self.input_synced.insert(key, v);
+            }
+            return i;
         }
-        let v = app_state(cx).read(cx).settings.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+        self.input_synced.insert(key, v.clone());
         let input = text_input::new_state(window, cx, placeholder, &v);
         let sub = cx.subscribe_in(&input, window, move |_, input, ev: &InputEvent, _, cx| match ev {
             InputEvent::PressEnter { .. } | InputEvent::Blur => {
@@ -217,11 +229,17 @@ impl SettingsView {
                     state::toast(cx, e, state::ToastKind::Error);
                     return;
                 }
-                let cur = app_state(cx).read(cx).settings.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
-                if v != cur {
+                if key == TEMPLATE_KEY
+                    && let Some(e) = path_template::template_error(&v)
+                {
+                    state::toast(cx, e, state::ToastKind::Error);
+                    return;
+                }
+                if v != saved_text(key, cx) {
+                    let msg = if key == TEMPLATE_KEY { "Path template saved" } else { "Saved" };
                     app_state(cx).update(cx, |s, cx| {
                         s.set_setting(key, if v.is_empty() { Value::Null } else { Value::String(v) }, cx);
-                        s.toast("Saved", state::ToastKind::Ok, None, cx);
+                        s.toast(msg, state::ToastKind::Ok, None, cx);
                     });
                 }
             }
@@ -230,6 +248,18 @@ impl SettingsView {
         self._subs.push(sub);
         self.inputs.insert(key, input.clone());
         input
+    }
+}
+
+/// The library's file-naming template setting.
+pub(crate) const TEMPLATE_KEY: &str = "library.template";
+
+/// A text setting's saved value ("" when unset; the template falls back to the default).
+pub(crate) fn saved_text(key: &str, cx: &App) -> String {
+    match app_state(cx).read(cx).settings.get(key).and_then(Value::as_str) {
+        Some(v) => v.to_string(),
+        None if key == TEMPLATE_KEY => path_template::DEFAULT_TEMPLATE.to_string(),
+        None => String::new(),
     }
 }
 

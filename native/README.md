@@ -64,6 +64,30 @@ The app needs `ffmpeg` (Opus, AAC and WMA playback, transcodes) and optionally `
 (AcoustID). In a source checkout they're found in `../node_modules/ffmpeg-static` and
 `../resources/bin/<platform>`; `VALENCE_FFMPEG` overrides.
 
+## Packaging
+
+```powershell
+cd native
+python packaging/package.py                 # this machine's platform, into native/dist/
+python packaging/package.py --version 0.1.0-nightly.20261210 --target aarch64-apple-darwin
+```
+
+| Platform | Output | Needs |
+|---|---|---|
+| Windows | `Valence-Native-Setup-<version>.exe` (NSIS, per-user, no admin) and a portable zip | NSIS (`makensis` on PATH, `MAKENSIS`, or electron-builder's cached copy) |
+| macOS | `Valence-Native-<version>-mac-<arch>.zip` with `Valence.app`, ad-hoc signed | Xcode tools (`codesign`, `sips`, `iconutil`, `ditto`) |
+| Linux | `Valence-Native-<version>-x86_64.AppImage` (a tar.gz without `appimagetool`) | `appimagetool` (`APPIMAGETOOL` or PATH) |
+
+Every package carries `ffmpeg` and `fpcalc` next to the executable (`bin/` on Windows and macOS).
+They're copied from the Electron build's copies when present and otherwise downloaded from the same
+releases. Until the Electron build is retired the native one installs as **Valence Native**
+(its own folder, Start menu entry and uninstall entry), so the two don't overwrite each other; both
+open the same library. `--version` sets the version the app shows (via
+`VALENCE_BUILD_VERSION`).
+
+CI: `.github/workflows/native.yml` (run it from the Actions tab) checks fmt, clippy and the tests on
+Linux and packages all three platforms (both Mac architectures on one Intel runner).
+
 ## Safety while developing
 
 A debug build refuses the real library: without both `VALENCE_LIBRARY_ROOT` and
@@ -100,4 +124,7 @@ Tests build throwaway libraries in temp dirs (fixtures live in `../tests/fixture
    mirrors) and YouTube seasons with their views, plus the Accounts and SiIvaGunner settings.
    Not yet checked against live accounts: the TIDAL and Bandcamp sign-in windows and real
    downloads.
-3. **Then:** packaging (MSI/NSIS, .app, AppImage), CI, and retiring the Electron build.
+3. **In progress:** Settings › Library's file-naming template editor; packaging (NSIS installer
+   and portable zip, .app, AppImage) and the `Native` CI workflow. Only the Windows packages
+   have been built so far; the macOS and Linux builds and the CI workflow haven't run yet.
+4. **Then:** the native build in the Nightly, and retiring the Electron build.

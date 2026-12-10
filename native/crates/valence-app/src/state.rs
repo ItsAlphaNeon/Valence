@@ -1059,6 +1059,25 @@ pub fn lib_task<R: Send + 'static>(
     .detach();
 }
 
+/// Toast for a finished rescan (the Settings buttons and the command palette).
+pub fn rescan_done(r: Result<valence_core::model::ScanSummary, String>, cx: &mut App) {
+    match r {
+        Ok(s) => {
+            let changed = (s.added + s.updated + s.removed) as u64;
+            let mut text = if changed > 0 {
+                format!("Rescan finished: {}", crate::format::plural(changed, "change"))
+            } else {
+                "Rescan finished: library is up to date".to_string()
+            };
+            if !s.errors.is_empty() {
+                text.push_str(&format!(" ({} unreadable)", crate::format::plural(s.errors.len() as u64, "file")));
+            }
+            toast(cx, text, ToastKind::Ok);
+        }
+        Err(e) => toast(cx, format!("Rescan failed: {e}"), ToastKind::Error),
+    }
+}
+
 pub fn set_liked(cx: &mut App, target: LikeTarget, liked: bool) {
     let n = match &target {
         LikeTarget::Tracks(v) | LikeTarget::Albums(v) => v.len(),

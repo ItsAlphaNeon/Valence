@@ -7,6 +7,7 @@ use gpui::{
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use serde_json::Value;
+use valence_core::{model::TrackTags, shared::path_template};
 
 use super::*;
 use crate::ui::truncated;
@@ -21,7 +22,7 @@ use crate::{
 
 pub fn render(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     match v.section {
-        "library" => library(cx),
+        "library" => library(v, window, cx),
         "archive" => archive(cx),
         "inbox" => inbox(cx),
         "transcoding" => transcoding(cx),
@@ -36,7 +37,8 @@ pub fn render(v: &mut SettingsView, window: &mut Window, cx: &mut Context<Settin
     }
 }
 
-fn library(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+fn library(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+    let editor = template_editor(v, window, cx);
     let t = theme(cx);
     let app = app_state(cx).read(cx);
     let stats = app.stats.clone();
@@ -75,9 +77,7 @@ fn library(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
                         button("rescan", if scanning { "Scanning…" } else { "Rescan" })
                             .icon(Icon::Refresh)
                             .disabled(scanning)
-                            .on_click(|_, _, cx| {
-                                state::lib_task(cx, |l| l.rescan(), |_, cx| state::toast(cx, "Library rescanned", ToastKind::Ok))
-                            })
+                            .on_click(|_, _, cx| state::lib_task(cx, |l| l.rescan(false), state::rescan_done))
                             .into_any_element(),
                     ),
                     &t,
@@ -90,7 +90,8 @@ fn library(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
                             .ghost()
                             .disabled(scanning)
                             .on_click(|_, _, cx| {
-                                state::lib_task(cx, |l| l.rescan(), |_, cx| state::toast(cx, "Library rescanned", ToastKind::Ok))
+                                state::toast(cx, "Re-reading every file\u{2026}", ToastKind::Info);
+                                state::lib_task(cx, |l| l.rescan(true), state::rescan_done)
                             })
                             .into_any_element(),
                     ),
@@ -99,21 +100,132 @@ fn library(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
             ],
             &t,
         ),
-        card(
-            Some("Organization"),
-            None,
-            vec![row(
-                "File naming",
-                Some(format!(
-                    "Imports are filed as {}. Editing the template is part of the import pipeline (next phase).",
-                    app.setting_str("library.template", "{albumartist}/{album} ({year})/{title}")
-                )),
-                None,
-                &t,
-            )],
-            &t,
+        card(Some("Organization"), None, vec![editor], &t),
+    ]
+}
+
+/// Sample tracks the template preview renders.
+fn template_samples() -> [(TrackTags, &'static str); 2] {
+    let s = |v: &str| Some(v.to_string());
+    [
+        (
+            TrackTags {
+                title: s("Harder, Better, Faster, Stronger"),
+                artist: s("Daft Punk"),
+                albumartist: s("Daft Punk"),
+                album: s("Discovery"),
+                date: s("2001-03-12"),
+                tracknumber: Some(4),
+                discnumber: Some(1),
+                genre: s("Electronic"),
+                ..Default::default()
+            },
+            "mp3",
+        ),
+        (
+            TrackTags {
+                title: s("Midnight City"),
+                artist: s("M83"),
+                albumartist: s("M83"),
+                album: s("Hurry Up, We\u{2019}re Dreaming"),
+                tracknumber: Some(2),
+                discnumber: Some(1),
+                genre: s("Synth-pop"),
+                ..Default::default()
+            },
+            "mp3",
         ),
     ]
+}
+
+/// Settings › Library › File naming (port of `TemplateEditor`): the template, a live preview or
+/// what's wrong with it, and the tokens it can use.
+fn template_editor(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsView>) -> AnyElement {
+    let t = theme(cx);
+    let input = v.input(TEMPLATE_KEY, path_template::DEFAULT_TEMPLATE, window, cx);
+    let focused = text_input::is_focused(&input, window, cx);
+    let text = text_input::value(&input, cx);
+    let saved = saved_text(TEMPLATE_KEY, cx);
+    let error = path_template::template_error(&text);
+    let mono = |s: String| div().font_family(crate::ui::MONO).child(s);
+    let changed = saved != path_template::DEFAULT_TEMPLATE || text.trim() != saved;
+    let reset = changed.then(|| {
+        let input = input.clone();
+        button("template-default", "Default").ghost().small().icon(Icon::Undo).title("Restore the default template").on_click(
+            move |_, window, cx| {
+                text_input::set_value(&input, path_template::DEFAULT_TEMPLATE, window, cx);
+                if saved_text(TEMPLATE_KEY, cx) != path_template::DEFAULT_TEMPLATE {
+                    app_state(cx).update(cx, |s, cx| {
+                        s.set_setting(TEMPLATE_KEY, Value::String(path_template::DEFAULT_TEMPLATE.into()), cx);
+                        s.toast("Path template reset to default", ToastKind::Ok, None, cx);
+                    });
+                }
+            },
+        )
+    });
+    let field = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(div().flex_1().min_w_0().font_family(crate::ui::MONO).child(text_input::boxed(&input, focused, None, &t)))
+        .children(reset);
+    let message = |icon: Icon, color: gpui::Hsla, body: AnyElement| {
+        div().flex().items_center().gap(px(6.)).text_size(px(12.5)).text_color(color).child(ic(icon, 13., color)).child(body)
+    };
+    let below = match &error {
+        Some(e) => message(Icon::Warning, t.danger, e.clone().into_any_element()).into_any_element(),
+        None => {
+            let mut col = div().flex().flex_col().gap(px(3.)).text_size(px(12.5));
+            for (tags, ext) in template_samples() {
+                let ex = format!("{}.{ext}", path_template::render_rel_stem(&text, &tags));
+                col = col.child(div().flex().gap(px(6.)).child(div().text_color(t.fg_3).child("e.g.")).child(mono(ex)));
+            }
+            if !text.contains("{title}") {
+                col = col.child(message(
+                    Icon::Warning,
+                    t.warn,
+                    div().child("Without {title}, tracks of one album would share a name and get numbered suffixes.").into_any_element(),
+                ));
+            }
+            col.into_any_element()
+        }
+    };
+    let mut tokens = div().flex().flex_wrap().gap(px(6.));
+    for (token, desc) in path_template::TEMPLATE_TOKENS {
+        tokens = tokens.child(
+            div()
+                .id(SharedString::from(format!("tok-{token}")))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded_full()
+                .border_1()
+                .border_color(t.border)
+                .text_size(px(12.))
+                .text_color(t.fg_2)
+                .font_family(crate::ui::MONO)
+                .child(format!("{{{token}}}"))
+                .tooltip(tooltip(*desc)),
+        );
+    }
+    let hint = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(4.))
+        .text_size(px(12.))
+        .text_color(t.fg_3)
+        .child("Default:")
+        .child(mono(path_template::DEFAULT_TEMPLATE.into()))
+        .child("\u{2014} folders are laid out as Artist / Album (Year) / Title.");
+    stack_row(
+        "File naming",
+        Some(
+            "Where new imports are filed inside the library. {token} inserts a tag; [ \u{2026} ] is dropped when a token inside it is \
+             empty; / starts a folder. Applies to new imports and tag edits \u{2014} existing files aren\u{2019}t moved."
+                .into(),
+        ),
+        div().flex().flex_col().gap(px(10.)).child(field).child(below).child(tokens).child(hint).into_any_element(),
+        &t,
+    )
 }
 
 fn archive(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
@@ -1567,7 +1679,7 @@ fn about(v: &mut SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement
     let fake = backend(cx).fake;
     let mut rows: Vec<AnyElement> = v.info.iter().map(|(k, val)| row(k, Some(val.clone()), None, &t)).collect();
     if rows.is_empty() {
-        rows.push(row("Version", Some(format!("{} (native)", env!("CARGO_PKG_VERSION"))), None, &t));
+        rows.push(row("Version", Some(format!("{} (native)", crate::VERSION)), None, &t));
     }
     if fake {
         rows.push(note("Running on generated data: the real library wasn't opened (set VALENCE_LIBRARY_ROOT and VALENCE_DATA_DIR in development builds).", &t));

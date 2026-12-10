@@ -1,0 +1,153 @@
+# Checks and packages the native (Rust + GPUI) desktop app in native/:
+#   Check    fmt, clippy and the workspace tests on Linux
+#   Windows  Valence-Native-Setup-<version>.exe (NSIS, per-user) and a portable zip
+#   macOS    Valence.app, zipped, for Intel and Apple Silicon (ad-hoc signed, no Developer ID)
+#   Linux    AppImage
+#
+# Runs only when started from the Actions tab (where "Only" can limit it to one platform) or called
+# from another workflow, like build.yml: the repo is private, so runs use the account's Actions
+# minutes (macOS counts 10x, Windows 2x). The Electron packages still come from build.yml.
+
+name: Native
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Build only one platform
+        type: choice
+        options: [all, check, windows, macos, linux]
+        default: all
+  workflow_call:
+    inputs:
+      only:
+        description: '"all", or a comma list of check, windows, macos, linux'
+        type: string
+        default: all
+      version:
+        description: Version for the packages (e.g. 0.1.0-nightly.20261210); empty keeps native/Cargo.toml's
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # What the Linux build of GPUI, wry (the sign-in windows), cpal, souvlaki and the tray need.
+  LINUX_DEPS: >-
+    pkg-config libasound2-dev libdbus-1-dev libwebkit2gtk-4.1-dev libgtk-3-dev
+    libayatana-appindicator3-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+    libvulkan-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libzstd-dev
+
+jobs:
+  plan:
+    name: Pick platforms
+    runs-on: ubuntu-latest
+    outputs:
+      check: ${{ steps.pick.outputs.check }}
+      packages: ${{ steps.pick.outputs.packages }}
+    steps:
+      - id: pick
+        env:
+          ONLY: ${{ inputs.only || 'all' }}
+        run: |
+          # Both Macs build on one Intel runner (GitHub's Apple Silicon runners rarely pick jobs
+          # up; see build.yml): the Intel app natively, the Apple Silicon one cross-compiled.
+          # Linux builds on the oldest supported Ubuntu so the AppImage runs on older glibc.
+          packages='[
+            {"platform": "windows", "name": "Windows (Setup, portable)", "os": "windows-latest", "artifact": "valence-native-windows",
+             "targets": "x86_64-pc-windows-msvc", "rust_targets": "x86_64-pc-windows-msvc", "files": "native/dist/*-Setup-*.exe\nnative/dist/*-portable.zip"},
+            {"platform": "macos", "name": "macOS (Intel, Apple Silicon)", "os": "macos-15-intel", "artifact": "valence-native-macos",
+             "targets": "x86_64-apple-darwin aarch64-apple-darwin", "rust_targets": "x86_64-apple-darwin,aarch64-apple-darwin", "files": "native/dist/*-mac-*.zip"},
+            {"platform": "linux", "name": "Linux (AppImage)", "os": "ubuntu-22.04", "artifact": "valence-native-linux",
+             "targets": "x86_64-unknown-linux-gnu", "rust_targets": "x86_64-unknown-linux-gnu", "files": "native/dist/*.AppImage"}
+          ]'
+          echo "packages=$(jq -c --arg only "$ONLY" '[.[] | select($only == "all" or (.platform as $p | $only | split(",") | any(.[]; . == $p)))]' <<< "$packages")" >> "$GITHUB_OUTPUT"
+          case ",$ONLY," in *,all,*|*,check,*) echo "check=true" >> "$GITHUB_OUTPUT" ;; *) echo "check=false" >> "$GITHUB_OUTPUT" ;; esac
+
+  check:
+    name: Check (fmt, clippy, tests)
+    needs: plan
+    if: needs.plan.outputs.check == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS ffmpeg libchromaprint-tools
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  package:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.packages) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV" # no FUSE on the runners
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+          key: ${{ matrix.platform }}
+
+      # Nightly versions go into the app and file names. NSIS gets a numeric 0.1.0.<run number>.
+      - name: Package
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          for target in ${{ matrix.targets }}; do
+            python3 packaging/package.py --target "$target" ${VERSION:+--version "$VERSION"}
+          done
+          ls -l dist
+
+      # Kept a week, like build.yml's.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

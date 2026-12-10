@@ -803,7 +803,9 @@ impl LibraryApi for FakeLibrary {
     fn art_color(&self, _hash: &str) -> Option<Rgb> {
         None
     }
-    fn rescan(&self) {}
+    fn rescan(&self, _force: bool) -> Result<valence_core::model::ScanSummary, String> {
+        Ok(Default::default())
+    }
     fn subscribe(&self) -> Receiver<LibraryEvent> {
         let (tx, rx) = unbounded();
         self.subs.lock().push(tx);

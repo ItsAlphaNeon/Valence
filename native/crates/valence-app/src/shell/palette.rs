@@ -158,7 +158,7 @@ fn base(cx: &App) -> Vec<Cmd> {
         }),
         c("Library", "New playlist…", Icon::Plus, Some("Ctrl+N"), "", |cx| state::new_playlist(cx, vec![])),
         c("Library", "New smart playlist", Icon::Smart, None, "", go(Route::Smart { id: None })),
-        c("Library", "Rescan library", Icon::Refresh, None, "", |cx| state::lib_task(cx, |l| l.rescan(), |_, _| {})),
+        c("Library", "Rescan library", Icon::Refresh, None, "", |cx| state::lib_task(cx, |l| l.rescan(false), state::rescan_done)),
         c("Help", "Keyboard shortcuts", Icon::Keyboard, Some("?"), "", |cx| {
             app_state(cx).update(cx, |s, cx| {
                 s.shortcuts = true;
