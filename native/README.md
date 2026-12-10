@@ -85,8 +85,10 @@ releases. Until the Electron build is retired the native one installs as **Valen
 open the same library. `--version` sets the version the app shows (via
 `VALENCE_BUILD_VERSION`).
 
-CI: `.github/workflows/native.yml` (run it from the Actions tab) checks fmt, clippy and the tests on
-Linux and packages all three platforms (both Mac architectures on one Intel runner).
+CI: `.github/workflows/native.yml` checks fmt, clippy and the tests on Linux and packages all three
+platforms (both Mac architectures on one Intel runner). It runs from the Actions tab once it's on
+master, and meanwhile on every push to `native-rewrite` that touches `native/`; put
+`[check only]` in the commit message to skip the packages (the Macs take ~40 minutes at 10x).
 
 ## Safety while developing
 
@@ -124,7 +126,8 @@ Tests build throwaway libraries in temp dirs (fixtures live in `../tests/fixture
    mirrors) and YouTube seasons with their views, plus the Accounts and SiIvaGunner settings.
    Not yet checked against live accounts: the TIDAL and Bandcamp sign-in windows and real
    downloads.
-3. **In progress:** Settings › Library's file-naming template editor; packaging (NSIS installer
-   and portable zip, .app, AppImage) and the `Native` CI workflow. Only the Windows packages
-   have been built so far; the macOS and Linux builds and the CI workflow haven't run yet.
+3. **Done (unreleased):** Settings › Library's file-naming template editor; packaging (NSIS
+   installer and portable zip, .app, AppImage) and the `Native` CI workflow, which builds and
+   tests on all three platforms. Only the Windows installer has been installed and run; the
+   macOS and Linux packages build but haven't been opened on a real machine yet.
 4. **Then:** the native build in the Nightly, and retiring the Electron build.
