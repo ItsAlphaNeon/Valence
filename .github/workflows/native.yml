@@ -7,7 +7,8 @@
 # Runs when started from the Actions tab (where "Only" can limit it to one platform), when called
 # from another workflow, and on pushes to the native-rewrite branch that touch native/ (a workflow
 # can only be started by hand once it's on master). The repo is private, so runs use the account's
-# Actions minutes (macOS counts 10x, Windows 2x): drop the push trigger once the branch is merged.
+# Actions minutes (macOS counts 10x, Windows 2x): "[check only]" in a commit message skips the
+# packages, and the push trigger should go once the branch is merged.
 # The Electron packages still come from build.yml.
 
 name: Native
@@ -60,7 +61,10 @@ jobs:
       - id: pick
         env:
           ONLY: ${{ inputs.only || 'all' }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          # A push whose commit message has "[check only]" skips the packages.
+          case "$COMMIT_MESSAGE" in *"[check only]"*) ONLY=check ;; esac
           # Both Macs build on one Intel runner (GitHub's Apple Silicon runners rarely pick jobs
           # up; see build.yml): the Intel app natively, the Apple Silicon one cross-compiled.
           # Linux builds on the oldest supported Ubuntu so the AppImage runs on older glibc.
@@ -88,7 +92,16 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install system libraries
-        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS ffmpeg libchromaprint-tools
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS libchromaprint-tools
+
+      # The tests use the ffmpeg the packages ship (6.1.1, from ffmpeg-static's releases), not
+      # Ubuntu's older one, whose WMA decoder pads differently.
+      - name: Fetch ffmpeg
+        run: |
+          curl -fsSL https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64.gz | gunzip > "$RUNNER_TEMP/ffmpeg"
+          chmod +x "$RUNNER_TEMP/ffmpeg"
+          "$RUNNER_TEMP/ffmpeg" -hide_banner -version | head -1
+          echo "VALENCE_FFMPEG=$RUNNER_TEMP/ffmpeg" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
