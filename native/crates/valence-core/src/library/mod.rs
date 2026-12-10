@@ -175,10 +175,12 @@ impl Library {
                     if self.ingest_favorites() > 0 {
                         self.emit_change(LibraryChange { favorites: true, ..Default::default() });
                     }
-                    if valence.iter().any(|r| r.starts_with(".valence/playlists/")) {
+                    // The folder itself counts too: on Linux, files written right after a folder
+                    // appears can arrive before the watch on it, so only the folder is reported.
+                    if valence.iter().any(|r| under(r, ".valence/playlists")) {
                         self.reindex_playlists();
                     }
-                    if valence.iter().any(|r| r.starts_with(".valence/themes/")) {
+                    if valence.iter().any(|r| under(r, ".valence/themes")) {
                         self.emit(LibraryEvent::ThemesChanged);
                     }
                 }
@@ -1019,6 +1021,11 @@ impl Drop for Library {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::SeqCst);
     }
+}
+
+/// `rel` is the folder `dir` or something inside it (library-relative, "/"-separated).
+fn under(rel: &str, dir: &str) -> bool {
+    rel.strip_prefix(dir).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 fn nfc(s: &str) -> String {
