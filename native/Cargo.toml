@@ -69,3 +69,8 @@ strip = true
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# gpui's HTTP client pulls in xattr 0.2.3 (via zed-async-tar), which uses libc::ENOATTR; current
+# libc no longer has it on Linux. patches/xattr is 0.2.3 with that one constant fixed.
+[patch.crates-io]
+xattr = { path = "patches/xattr" }
