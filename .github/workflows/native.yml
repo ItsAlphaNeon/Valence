@@ -4,13 +4,18 @@
 #   macOS    Valence.app, zipped, for Intel and Apple Silicon (ad-hoc signed, no Developer ID)
 #   Linux    AppImage
 #
-# Runs only when started from the Actions tab (where "Only" can limit it to one platform) or called
-# from another workflow, like build.yml: the repo is private, so runs use the account's Actions
-# minutes (macOS counts 10x, Windows 2x). The Electron packages still come from build.yml.
+# Runs when started from the Actions tab (where "Only" can limit it to one platform), when called
+# from another workflow, and on pushes to the native-rewrite branch that touch native/ (a workflow
+# can only be started by hand once it's on master). The repo is private, so runs use the account's
+# Actions minutes (macOS counts 10x, Windows 2x): drop the push trigger once the branch is merged.
+# The Electron packages still come from build.yml.
 
 name: Native
 
 on:
+  push:
+    branches: [native-rewrite]
+    paths: ['native/**', '.github/workflows/native.yml']
   workflow_dispatch:
     inputs:
       only:
