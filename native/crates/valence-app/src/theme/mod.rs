@@ -45,11 +45,11 @@ pub struct AccentPreset {
     pub note: &'static str,
 }
 
-/// Accent presets (named after noble gases), as in `theme/accent.ts`.
+/// Accent presets (named after noble gases), as in `theme/accent.ts`. The first is the default.
 pub const ACCENTS: &[AccentPreset] = &[
+    AccentPreset { id: "neon", name: "Neon", hex: "#ff6b2c", note: "The logo’s orange" },
     AccentPreset { id: "oganesson", name: "Oganesson", hex: "#65ffa0", note: "Mint, like Musicolet" },
     AccentPreset { id: "argon", name: "Argon", hex: "#a78bfa", note: "Soft lavender" },
-    AccentPreset { id: "neon", name: "Neon", hex: "#ff6b4a", note: "Warm red-orange" },
     AccentPreset { id: "helium", name: "Helium", hex: "#ffb45c", note: "Peach gold" },
     AccentPreset { id: "xenon", name: "Xenon", hex: "#5b9dff", note: "Electric blue" },
     AccentPreset { id: "krypton", name: "Krypton", hex: "#e9eef6", note: "Ice white" },
@@ -93,15 +93,21 @@ fn builtin(id: &str, name: &str, scheme: Option<&str>, description: &str, previe
 
 pub fn builtin_themes() -> Vec<ThemeDef> {
     vec![
-        builtin("dark", "Dark", Some("dark"), "Musicolet’s dark grey, like the phone app.", ["#212121", "#181818", "#323232", "#fff"]),
-        builtin("black", "Black (AMOLED)", Some("dark"), "Pure black, easy on OLED screens.", ["#0f0f0f", "#000", "#1e1e1e", "#fff"]),
-        builtin("light", "Light", Some("light"), "Light grey bars around white.", ["#eeeeee", "#fafafa", "#ffffff", "#1a1a1a"]),
+        builtin("dark", "Dark", Some("dark"), "Ink and bone, the logo’s colours.", ["#1d2027", "#16181d", "#2a2d35", "#ede6d8"]),
+        builtin("black", "Black (AMOLED)", Some("dark"), "Pure black, easy on OLED screens.", ["#0c0d10", "#000", "#1b1d22", "#ede6d8"]),
+        builtin(
+            "light",
+            "Light",
+            Some("light"),
+            "Bone bars around off-white, with ink text.",
+            ["#e9e5dc", "#f8f6f1", "#fffdf9", "#16181d"],
+        ),
         builtin(
             "system",
             "Follow system",
             None,
             "Dark or Light, following your system setting.",
-            ["#212121", "#181818", "#fafafa", "#fff"],
+            ["#1d2027", "#16181d", "#f8f6f1", "#ede6d8"],
         ),
         builtin("midnight", "Midnight", Some("dark"), "Inky blue-black, cool and calm.", ["#121729", "#0d1120", "#222a45", "#fff"]),
         builtin("ember", "Ember", Some("dark"), "Warm, low-light browns.", ["#1c1611", "#16110d", "#30261e", "#fbf3ea"]),
@@ -365,7 +371,7 @@ impl ThemeInputs {
             Some(Value::String(s)) if s != "art" => accent_hex(chosen).to_string(),
             _ => def.accent.clone().unwrap_or_else(|| accent_hex(None).to_string()),
         };
-        let fixed = Rgb::hex(&fixed_hex).unwrap_or(Rgb { r: 101., g: 255., b: 160. });
+        let fixed = Rgb::hex(&fixed_hex).unwrap_or(Rgb { r: 255., g: 107., b: 44. });
         let art = if art_theme != ArtTheme::Off { self.art } else { None };
         let tint = contrast_adjust(art.unwrap_or(fixed), dark);
         let art_rgb = if art_theme == ArtTheme::Full {
@@ -422,19 +428,19 @@ impl Theme {
                 _ => 1.,
             },
             zoom: s.get("ui.zoom").and_then(Value::as_f64).map(|z| z as f32).filter(|z| *z > 0.).unwrap_or(1.),
-            base: c("base", "#212121"),
-            panel: c("panel", "#181818"),
-            panel_2: c("panel-2", "#1c1c1c"),
-            card_hover: c("card-hover", "#222"),
-            elev: c("elev", "#323232"),
-            elev_2: c("elev-2", "#424242"),
-            surface: c("surface", "#181818"),
+            base: c("base", "#1d2027"),
+            panel: c("panel", "#16181d"),
+            panel_2: c("panel-2", "#1a1c22"),
+            card_hover: c("card-hover", "#20232a"),
+            elev: c("elev", "#2a2d35"),
+            elev_2: c("elev-2", "#363a43"),
+            surface: c("surface", "#16181d"),
             surface_2: c("surface-2", "rgb(255 255 255 / 0.055)"),
             surface_hover: c("surface-hover", "rgb(255 255 255 / 0.085)"),
             surface_active: c("surface-active", "rgb(255 255 255 / 0.15)"),
-            fg: c("fg", "#fff"),
-            fg_2: c("fg-2", "#b3b3b3"),
-            fg_3: c("fg-3", "#909090"),
+            fg: c("fg", "#ede6d8"),
+            fg_2: c("fg-2", "#b3ada2"),
+            fg_3: c("fg-3", "#8e897f"),
             sep: c("sep", "#383838"),
             line: c("line", "#2c2c2c"),
             border: c("border", "#474747"),
@@ -444,11 +450,11 @@ impl Theme {
             warn: c("warn", "#ffab40"),
             scrollbar: c("scrollbar", "#424242"),
             scrollbar_hover: c("scrollbar-hover", "#5a5a5a"),
-            accent: c("accent", "#65ffa0"),
+            accent: c("accent", "#ff6b2c"),
             accent_rgb: tint,
             accent_fg: c("accent-fg", "#000"),
-            accent_soft: c("accent-soft", "rgb(101 255 160 / 0.18)"),
-            accent_hover: c("accent-hover", "#65ffa0"),
+            accent_soft: c("accent-soft", "rgb(255 107 44 / 0.18)"),
+            accent_hover: c("accent-hover", "#ff6b2c"),
             art: c("art", "rgb(64 64 72)"),
             art_rgb,
             shadow_pop: (shadow.0, shadow.1, shadow.2, to_hsla(shadow.3)),

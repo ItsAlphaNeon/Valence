@@ -3,7 +3,7 @@
 import { TOPBAR_HEIGHT } from '@shared/types'
 
 export const MAIN_BACKGROUND = '#121212'
-export const MINI_BACKGROUND = '#181818'
+export const MINI_BACKGROUND = '#16181d'
 export const DEFAULT_SYMBOL_COLOR = '#ffffff'
 export const ZOOM_MIN = 0.7
 export const ZOOM_MAX = 1.6

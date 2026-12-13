@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window background before the UI draws: Musicolet's dark grey, the default theme. -->
-    <color name="bg">#181818</color>
+    <!-- Window background before the UI draws: the logo's ink, the default theme. -->
+    <color name="bg">#16181D</color>
 </resources>

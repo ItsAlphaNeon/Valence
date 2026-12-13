@@ -73,7 +73,7 @@ impl Render for Onboarding {
             }
             2 => {
                 let cur = app.setting_str("ui.theme", "dark");
-                let acc = app.setting_str("ui.accent", "oganesson");
+                let acc = app.setting_str("ui.accent", crate::theme::ACCENTS[0].id);
                 div()
                     .flex()
                     .flex_col()

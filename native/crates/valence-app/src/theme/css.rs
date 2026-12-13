@@ -199,10 +199,6 @@ pub struct Rgba {
 
 impl Rgba {
     pub const TRANSPARENT: Rgba = Rgba { r: 0., g: 0., b: 0., a: 0. };
-    #[cfg(test)]
-    pub fn rgb8(r: f32, g: f32, b: f32) -> Self {
-        Rgba { r: r / 255., g: g / 255., b: b / 255., a: 1. }
-    }
 }
 
 impl Tokens {
@@ -543,10 +539,10 @@ mod tests {
     fn dark_defaults() {
         let s = TokenSheet::parse(CSS);
         let t = s.resolve(&ctx("dark", "dark", "accent"), &[]);
-        assert_eq!(t.color("base"), Some(Rgba::rgb8(0x21 as f32, 0x21 as f32, 0x21 as f32)));
+        assert_eq!(t.color("base"), hex("#1d2027"));
         assert_eq!(t.number("topbar-h"), Some(56.));
         let acc = t.color("accent").unwrap();
-        assert!((acc.r - 101. / 255.).abs() < 1e-4);
+        assert!((acc.r - 1.).abs() < 1e-4 && (acc.g - 107. / 255.).abs() < 1e-4);
         let soft = t.color("accent-soft").unwrap();
         assert!((soft.a - 0.18).abs() < 1e-4);
     }
@@ -555,7 +551,7 @@ mod tests {
     fn light_and_palettes() {
         let s = TokenSheet::parse(CSS);
         let t = s.resolve(&ctx("light", "light", "accent"), &[]);
-        assert_eq!(t.color("panel"), Some(Rgba::rgb8(250., 250., 250.)));
+        assert_eq!(t.color("panel"), hex("#f8f6f1"));
         let t = s.resolve(&ctx("paper", "light", "accent"), &[]);
         assert_eq!(t.color("fg"), hex("#2b241e"));
         let t = s.resolve(&ctx("black", "dark", "full"), &[("art-r".into(), "200".into())]);
