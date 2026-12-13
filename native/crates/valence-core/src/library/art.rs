@@ -5,6 +5,8 @@
 //!   any track carrying that hash, cached in `<dataDir>/cache/art/<hash>-<size>.jpg` (the same
 //!   cache folder and names as the Electron build, so its thumbnails are reused).
 //! - `path(hash, 0)`: the embedded picture itself, full size (`<hash>-0.<ext>`).
+//! - `path(hash, BLUR)`: a soft, blurred wash of the cover for full-window backdrops
+//!   (`<hash>-blur.png`); the UI has no blur filter of its own.
 //! - `original_for(albumId)`: the album's archived `cover-original.*`, else the embedded picture.
 
 use std::collections::HashMap;
@@ -23,6 +25,10 @@ use crate::platform::Env;
 use crate::tags::probe_file;
 
 const SIZES: [u32; 5] = [64, 128, 300, 600, 1200];
+/// The `size` that asks `path` for the blurred backdrop instead of a thumbnail.
+pub const BLUR: u32 = u32::MAX;
+/// Side of the blurred backdrop: smooth enough that stretching it across a window shows no edges.
+const BLUR_SIDE: u32 = 256;
 const ORIGINAL_NAMES: [&str; 4] = ["cover-original.jpg", "cover-original.png", "cover-original.webp", "cover-original.jpeg"];
 
 pub fn snap_size(s: u32) -> u32 {
@@ -110,9 +116,10 @@ impl ArtCache {
         if size == 0 {
             return self.full_size(db, &hash);
         }
+        let blur = size == BLUR;
         let s = snap_size(size);
-        let key = format!("{hash}-{s}");
-        let file = self.cache_dir().join(format!("{key}.jpg"));
+        let key = if blur { format!("{hash}-blur") } else { format!("{hash}-{s}") };
+        let file = self.cache_dir().join(if blur { format!("{key}.png") } else { format!("{key}.jpg") });
         if file.exists() {
             return Ok(Some(file));
         }
@@ -120,7 +127,13 @@ impl ArtCache {
         let lock = self.lock_for(&key);
         let result = {
             let _guard = lock.lock();
-            if file.exists() { Ok(Some(file.clone())) } else { self.render(db, &hash, s, &file) }
+            if file.exists() {
+                Ok(Some(file.clone()))
+            } else if blur {
+                self.render_blur(db, &hash, &file)
+            } else {
+                self.render(db, &hash, s, &file)
+            }
         };
         self.inflight.lock().remove(&key);
         result
@@ -137,6 +150,18 @@ impl ArtCache {
             },
         };
         crate::sync::write_atomic(file, &out, ".valence-tmp")?;
+        Ok(Some(file.to_path_buf()))
+    }
+
+    /// The blurred backdrop, made from the 128 px thumbnail (Electron draws the same with a CSS
+    /// `blur(60px)` over the window, about 8 px at this size). PNG, so no JPEG blocks show.
+    fn render_blur(&self, db: &Db, hash: &str, file: &Path) -> Result<Option<PathBuf>> {
+        let Some(thumb) = self.path(db, hash, 128)? else { return Ok(None) };
+        let img = image::open(&thumb)?;
+        let out = blur_backdrop(&img);
+        let mut buf = std::io::Cursor::new(Vec::new());
+        out.write_to(&mut buf, image::ImageFormat::Png)?;
+        crate::sync::write_atomic(file, buf.get_ref(), ".valence-tmp")?;
         Ok(Some(file.to_path_buf()))
     }
 
@@ -211,6 +236,14 @@ pub fn render_square(data: &[u8], size: u32) -> Result<Vec<u8>> {
         img.resize_to_fill(size, size, FilterType::Lanczos3)
     };
     encode_jpeg(&out, 85)
+}
+
+/// A square, heavily blurred copy of `img`, `BLUR_SIDE` px a side.
+pub fn blur_backdrop(img: &DynamicImage) -> DynamicImage {
+    // Shrinking first drops the detail a blur this wide would smear anyway, and keeps it fast.
+    let small = img.resize_to_fill(64, 64, FilterType::Triangle);
+    let big = small.resize_exact(BLUR_SIDE, BLUR_SIDE, FilterType::Triangle);
+    DynamicImage::ImageRgb8(image::imageops::blur(&big.to_rgb8(), 8.))
 }
 
 pub fn encode_jpeg(img: &DynamicImage, quality: u8) -> Result<Vec<u8>> {

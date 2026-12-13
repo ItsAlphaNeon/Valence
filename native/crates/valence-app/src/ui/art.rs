@@ -24,6 +24,9 @@ impl Global for ArtCache {}
 
 /// Size buckets the library caches (anything else rounds up).
 fn bucket(px: u32) -> u32 {
+    if px == valence_core::library::art::BLUR {
+        return px;
+    }
     [96, 128, 300, 640, 1000].into_iter().find(|b| *b >= px).unwrap_or(0)
 }
 

@@ -138,7 +138,7 @@ pub fn mix(a: gpui::Hsla, b: gpui::Hsla, pct: f32) -> gpui::Hsla {
 }
 
 /// The blurred, darkened cover behind Now playing (main area and player bar). GPUI has no blur
-/// filter: a tiny thumbnail scaled up gives the same soft wash.
+/// filter, so the library renders a blurred copy of the cover (`art::BLUR`) and it's stretched here.
 pub fn now_playing_backdrop(cx: &mut App) -> impl IntoElement {
     let pb = playback(cx).read(cx);
     let hash = pb.art_hash();
@@ -154,7 +154,7 @@ pub fn now_playing_backdrop(cx: &mut App) -> impl IntoElement {
                 .right(px(-80.))
                 .bottom(px(-80.))
                 .opacity(0.9)
-                .child(Artwork::new(hash.as_deref(), 64, title).without_letter()),
+                .child(Artwork::new(hash.as_deref(), valence_core::library::art::BLUR, title).without_letter()),
         )
         .child(div().absolute().top_0().left_0().size_full().bg(gpui::hsla(0., 0., 0., 0.62)))
     })
