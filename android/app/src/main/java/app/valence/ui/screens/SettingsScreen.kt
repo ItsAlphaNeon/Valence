@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.valence.data.Prefs
 import app.valence.ui.LocalUi
+import app.valence.ui.Notice
 import app.valence.ui.Overlay
 import app.valence.ui.Tab
 import app.valence.ui.components.DialogButtons
@@ -67,6 +68,7 @@ import app.valence.ui.theme.ACCENTS
 import app.valence.ui.theme.LocalPalette
 import app.valence.ui.theme.parseAccent
 import app.valence.ui.theme.toHex
+import app.valence.update.Updater
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -157,6 +159,7 @@ fun SettingsScreen() {
     val scan by app.scanner.state.collectAsState()
     val sync by app.sync.state.collectAsState()
     val lastScan by p.lastScanAt.flow.collectAsState()
+    val update by app.updater.state.collectAsState()
     val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     var folderError by remember { mutableStateOf<String?>(null) }
     var pickingAccent by remember { mutableStateOf(false) }
@@ -265,6 +268,33 @@ fun SettingsScreen() {
                 item {
                     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
                     SettingRow("Valence $version", "Plays the music Syncthing keeps in sync. Never changes your music files.")
+                }
+                if (update != Updater.State.Off) {
+                    item {
+                        val ready = update as? Updater.State.Ready
+                        SettingRow(
+                            if (ready != null) "Install Valence ${ready.release.version}" else "Check for updates",
+                            when (val s = update) {
+                                Updater.State.Off, Updater.State.Idle -> "From the Nightly release on GitHub"
+                                Updater.State.Checking -> "Checking…"
+                                Updater.State.UpToDate -> "Up to date"
+                                Updater.State.NoBuild -> "No build for this phone in the Nightly yet"
+                                is Updater.State.Downloading -> "Downloading ${s.release.version}… " +
+                                    if (s.release.size > 0) "${s.done * 100 / s.release.size}%" else "${s.done / 1_000_000} MB"
+                                is Updater.State.Ready -> "Downloaded. Android asks you to confirm."
+                                Updater.State.Installing -> "Starting the installer…"
+                                is Updater.State.Failed -> s.message
+                            },
+                            onClick = {
+                                when (update) {
+                                    is Updater.State.Ready -> ui.installUpdate()
+                                    Updater.State.Checking, is Updater.State.Downloading, Updater.State.Installing -> Unit
+                                    else -> app.updater.check(manual = true) { ui.notice = Notice(it) }
+                                }
+                            },
+                        )
+                    }
+                    item { SwitchRow("Update automatically", p.autoUpdate, "Checks every few hours while Valence is open and downloads new builds; installing always asks first") }
                 }
             }
         }

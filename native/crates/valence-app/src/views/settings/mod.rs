@@ -89,6 +89,7 @@ impl SettingsView {
         cx.observe(&state::playback(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&crate::sources::model(cx), |_, _, cx| cx.notify()).detach();
         cx.observe(&crate::imports::model(cx), |_, _, cx| cx.notify()).detach();
+        cx.observe(&crate::updater::model(cx), |_, _, cx| cx.notify()).detach();
         set_header(None, false, Some("Settings".into()), None, cx);
         let lib = state::backend(cx).lib.clone();
         cx.spawn(async move |this, cx| {

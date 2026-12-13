@@ -36,6 +36,7 @@ mod state;
 mod theme;
 mod tray;
 mod ui;
+mod updater;
 mod views;
 
 use std::{path::PathBuf, time::Duration};
@@ -146,6 +147,7 @@ fn main() {
 
         let main = open_main_window(cx, &args);
         tray::init(cx);
+        updater::init(cx);
         platform::watch_instance(instance, cx);
         if let Some(r) = args.route.clone() {
             app_state(cx).update(cx, |s, cx| {

@@ -22,6 +22,8 @@ valence-sources.workspace = true
 reqwest.workspace = true
 url.workspace = true
 base64.workspace = true
+sha2.workspace = true
+hex.workspace = true
 chrono.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
@@ -40,6 +42,9 @@ futures = "0.3"
 tray-icon = "0.26"
 global-hotkey = "0.10"
 rusty-leveldb = "4"
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

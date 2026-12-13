@@ -1363,7 +1363,7 @@ fn appearance(cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let tiles = div().flex().flex_wrap().gap(px(12.)).py(px(8.)).children(defs.into_iter().map(|d| {
         let on = d.id == theme_id;
         let id = d.id.clone();
-        let pv = d.preview.unwrap_or(["#212121", "#181818", "#323232", "#fff"]);
+        let pv = d.preview.unwrap_or(["#1d2027", "#16181d", "#2a2d35", "#ede6d8"]);
         let c = |s: &str| Rgb::hex(s).map(|c| c.hsla()).unwrap_or(t.panel);
         div()
             .id(SharedString::from(format!("pal-{}", d.id)))
@@ -1687,16 +1687,65 @@ fn about(v: &mut SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement
     vec![
         section_head(Icon::Info, "About", Some("Valence, the native build (GPUI)."), &t),
         card(Some("This device"), None, rows, &t),
+        updates_card(cx),
         card(
             Some("Graphics"),
             None,
             vec![row(
                 "Renderer",
-                Some("GPUI on DirectX 11 (DirectComposition). Every view is drawn on the GPU; there is no web engine.".into()),
+                Some(format!(
+                    "GPUI on {}. Every view is drawn on the GPU; there is no web engine.",
+                    if cfg!(windows) {
+                        "DirectX 11 (DirectComposition)"
+                    } else if cfg!(target_os = "macos") {
+                        "Metal"
+                    } else {
+                        "Vulkan"
+                    }
+                )),
                 None,
                 &t,
             )],
             &t,
         ),
     ]
+}
+
+/// Settings › About › Updates: what the updater is doing, the one action that fits, and the
+/// automatic-updates switch.
+fn updates_card(cx: &mut Context<SettingsView>) -> AnyElement {
+    use crate::updater::{self, Status};
+    let t = theme(cx);
+    let u = updater::model(cx).read(cx);
+    let desc = updater::describe(u).to_string();
+    let can = u.install.can_self_update();
+    let action = match u.status.clone() {
+        Status::Off | Status::Installing => None,
+        Status::Checking => Some(button("upd-check", "Checking\u{2026}").disabled(true)),
+        Status::Downloading { .. } => Some(button("upd-dl", "Downloading\u{2026}").disabled(true)),
+        Status::Ready { .. } => {
+            Some(button("upd-install", "Restart to Update").primary().icon(Icon::Refresh).on_click(|_, _, cx| updater::install(cx)))
+        }
+        Status::Available(r) if can => {
+            Some(button("upd-get", "Download").primary().on_click(move |_, _, cx| updater::download(cx, r.clone())))
+        }
+        Status::Available(r) => Some(button("upd-page", "Open Release Page").on_click(move |_, _, _| updater::open_page(&r.page))),
+        _ => Some(button("upd-check", "Check Now").on_click(|_, _, cx| updater::check(cx, true))),
+    };
+    let off = matches!(u.status, Status::Off);
+    let mut rows = vec![row(&format!("Valence {}", u.current), Some(desc), action.map(|b| b.into_any_element()), &t)];
+    if !off {
+        rows.push(toggle_row(
+            updater::AUTO_KEY,
+            true,
+            "Update automatically",
+            Some(if can {
+                "Checks the Nightly release every few hours and downloads new builds in the background. They're installed when you choose Restart to Update."
+            } else {
+                "Checks the Nightly release every few hours and tells you when there's a new build."
+            }),
+            cx,
+        ));
+    }
+    card(Some("Updates"), None, rows, &t)
 }

@@ -69,6 +69,16 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
+; The app's updater runs this silently with /RELAUNCH: start the new version when done.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors done
+  Exec '"$INSTDIR\${EXE}"'
+  done:
+FunctionEnd
+
 ; Removes the program only. The library, settings and the Inbox stay where they are.
 Section "Uninstall"
   !insertmacro CloseRunning

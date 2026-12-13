@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 access = hasStorageAccess(this@MainActivity)
                 if (access) app.refresh()
+                app.updater.checkIfDue()
             }
             ValenceTheme(theme, accent) {
                 if (!access || root.isEmpty()) {
