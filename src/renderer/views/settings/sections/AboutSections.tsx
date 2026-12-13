@@ -5,11 +5,9 @@ import { cx } from '../../../lib/format'
 import { toast } from '../../../state/ui'
 import { Button } from '../../../components/ui'
 import { Icon } from '../../../components/Icon'
-import { Card, Disclosure, ExternalLink, PathLine, Row, SectionHead, StackRow, TextSetting, ToggleRow, openPath, useAppInfo, useSettingValue } from '../controls'
+import { Card, Disclosure, ExternalLink, PathLine, Row, SectionHead, StackRow, TextSetting, ToggleRow, openPath, useAppInfo } from '../controls'
 
 export function DiscordSection() {
-  const [enabled] = useSettingValue<boolean>('discord.enabled', false)
-  const [clientId] = useSettingValue<string>('discord.clientId', '')
   return (
     <>
       <SectionHead icon="link" title="Discord">
@@ -21,26 +19,25 @@ export function DiscordSection() {
           fallback={false}
           label="Share listening activity"
           desc="Needs the Discord desktop app running on this computer."
-          note={enabled && !clientId ? 'Add an Application ID below to start sharing.' : undefined}
         />
-        <StackRow label="Application ID" desc="Discord shows your activity under the name of a Discord application you own.">
+        <StackRow label="Application ID" desc="Leave blank to show “Listening to Valence”. To show a different name, paste the ID of a Discord application you own.">
           <TextSetting
             k="discord.clientId"
             mono
-            placeholder="e.g. 112233445566778899"
+            placeholder="Valence (default)"
             ariaLabel="Discord Application ID"
             width={260}
             validate={(v) => (v && !/^\d{15,22}$/.test(v) ? 'An Application ID is a long number — copy it from the General Information page.' : null)}
           />
         </StackRow>
       </Card>
-      <Card title="Setting up the application">
+      <Card title="Using your own application (optional)">
         <ol className="set-steps">
           <li>
             Open <ExternalLink href="https://discord.com/developers/applications" /> in your browser and sign in.
           </li>
           <li>
-            Choose <b>New Application</b> and name it <b>Valence</b> — this is the name your friends see (“Listening to Valence”).
+            Choose <b>New Application</b> and give it the name your friends should see (“Listening to …”).
           </li>
           <li>
             On <b>General Information</b>, copy the <b>Application ID</b> and paste it above.

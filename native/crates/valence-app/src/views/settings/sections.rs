@@ -1655,7 +1655,7 @@ fn discord(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsV
                 ),
                 stack_row(
                     "Application ID",
-                    Some("Discord shows your activity under the name of a Discord application you own.".into()),
+                    Some("Leave blank to show \"Listening to Valence\". To show a different name, paste the ID of a Discord application you own.".into()),
                     id,
                     &t,
                 ),
@@ -1663,10 +1663,10 @@ fn discord(v: &mut SettingsView, window: &mut Window, cx: &mut Context<SettingsV
             &t,
         ),
         card(
-            Some("Setting up the application"),
+            Some("Using your own application"),
             None,
             vec![note(
-                "Create an application at discord.com/developers/applications, name it what you want your status to say (e.g. Valence), and paste its Application ID above.",
+                "Optional. Create an application at discord.com/developers/applications, name it what you want your status to say, and paste its Application ID above.",
                 &t,
             )],
             &t,

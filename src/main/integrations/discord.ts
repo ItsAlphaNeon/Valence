@@ -1,5 +1,5 @@
 // Discord Rich Presence: "Listening to <title>" with artist, album and elapsed/remaining time.
-// Needs a Discord application client ID (Settings → Integrations); off unless discord.enabled.
+// Uses Valence's own Discord application unless Settings names another; off unless discord.enabled.
 // Updates are debounced (Discord allows ~5 per 20 s) and cleared while paused.
 
 import { Client } from '@xhayper/discord-rpc'
@@ -14,6 +14,8 @@ export interface DiscordDeps {
 
 const RETRY_MS = 30_000
 const DEBOUNCE_MS = 1500
+/** Valence's own Discord application (a public ID, used when the setting is blank). */
+const DEFAULT_CLIENT_ID = '1573183579163459594'
 
 export function startDiscord(deps: DiscordDeps): () => void {
   let client: Client | null = null
@@ -25,7 +27,7 @@ export function startDiscord(deps: DiscordDeps): () => void {
 
   const cfg = () => {
     const enabled = deps.settings.get<boolean>('discord.enabled', false)
-    const clientId = String(deps.settings.get<string>('discord.clientId', '') ?? '').trim()
+    const clientId = String(deps.settings.get<string>('discord.clientId', '') ?? '').trim() || DEFAULT_CLIENT_ID
     return { on: enabled && /^\d{15,25}$/.test(clientId), clientId }
   }
 

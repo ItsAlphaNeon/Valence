@@ -1,6 +1,6 @@
 //! Discord Rich Presence: "Listening to `<title>`" with artist, album and elapsed/remaining time
-//! (port of `src/main/integrations/discord.ts`). Needs a Discord application client ID
-//! (Settings → Integrations); off unless `discord.enabled`. Updates are debounced (Discord
+//! (port of `src/main/integrations/discord.ts`). Uses Valence's own Discord application unless
+//! Settings → Discord names another; off unless `discord.enabled`. Updates are debounced (Discord
 //! allows ~5 per 20 s) and the activity is cleared while paused.
 
 use std::sync::Arc;
@@ -22,6 +22,8 @@ const SEEK_JUMP_MS: i64 = 3000;
 
 pub const KEY_ENABLED: &str = "discord.enabled";
 pub const KEY_CLIENT_ID: &str = "discord.clientId";
+/// Valence's own Discord application (a public ID, used when the setting is blank).
+pub const DEFAULT_CLIENT_ID: &str = "1573183579163459594";
 
 /// A public https URL for a track's cover (Discord can't load local files), or None.
 pub type PublicArtUrl = Arc<dyn Fn(&QueueItem) -> Option<String> + Send + Sync>;
@@ -34,11 +36,13 @@ pub struct DiscordConfig {
 }
 
 impl DiscordConfig {
-    /// Reads `discord.enabled` and `discord.clientId` from shared settings.
+    /// Reads `discord.enabled` and `discord.clientId` from shared settings; a blank ID means
+    /// Valence's own application.
     pub fn from_settings(get: impl Fn(&str) -> Option<Value>) -> DiscordConfig {
+        let id = get(KEY_CLIENT_ID).and_then(|v| v.as_str().map(|s| s.trim().to_string())).unwrap_or_default();
         DiscordConfig {
             enabled: get(KEY_ENABLED).and_then(|v| v.as_bool()).unwrap_or(false),
-            client_id: get(KEY_CLIENT_ID).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default().trim().to_string(),
+            client_id: if id.is_empty() { DEFAULT_CLIENT_ID.to_string() } else { id },
             public_art_url: None,
         }
     }
@@ -274,5 +278,17 @@ mod tests {
         assert!(c.on());
         assert!(!DiscordConfig { client_id: "abc".into(), ..c.clone() }.on());
         assert!(!DiscordConfig { enabled: false, ..c }.on());
+    }
+
+    #[test]
+    fn blank_id_uses_valences_own_application() {
+        let c = DiscordConfig::from_settings(|k| match k {
+            KEY_ENABLED => Some(json!(true)),
+            KEY_CLIENT_ID => Some(json!("  ")),
+            _ => None,
+        });
+        assert_eq!(c.client_id, DEFAULT_CLIENT_ID);
+        assert!(c.on());
+        assert_eq!(DiscordConfig::from_settings(|_| None).client_id, DEFAULT_CLIENT_ID);
     }
 }
