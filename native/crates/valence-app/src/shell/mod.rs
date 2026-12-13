@@ -460,7 +460,6 @@ impl Render for Shell {
         let root = div()
             .id("shell")
             .key_context("Shell")
-            .track_focus(&self.focus)
             .size_full()
             .relative()
             .flex()
@@ -578,19 +577,39 @@ impl Render for Shell {
                 move |_, _, cx| a.update(cx, |s, cx| s.go_forward(cx))
             })
             .when(np, |d| d.child(main_area::now_playing_backdrop(cx)))
-            // The bars re-render only when their own state changes (not on every scroll frame).
-            .child(AnyView::from(self.topbar.clone()).cached(StyleRefinement::default().w_full().h(px(t.topbar_h)).flex_none()))
+            // The side and player bars re-render only when their own state changes (not on every
+            // scroll frame). The top bar is not cached: gpui doesn't carry a reused view's window-control areas (the title-bar drag
+            // region and the caption buttons) into the next frame, so a cached top bar loses them.
+            .child(div().w_full().h(px(t.topbar_h)).flex_none().child(self.topbar.clone()))
+            // The shell's focus lives below the top bar: a focusable element under the cursor marks
+            // the press as handled (to take focus), and gpui then won't let Windows drag the window
+            // or press the caption buttons. Actions still bubble up to the root from here.
             .child(
                 div()
+                    .track_focus(&self.focus)
                     .flex()
-                    .flex_row()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .child(AnyView::from(self.sidebar.clone()).cached(StyleRefinement::default().w(px(sidebar_w)).h_full().flex_none()))
-                    .child(self.main.clone())
-                    .child(AnyView::from(self.right.clone()).cached(StyleRefinement::default().w(px(right_w)).h_full().flex_none())),
-            )
-            .child(AnyView::from(self.playerbar.clone()).cached(StyleRefinement::default().w_full().h(px(t.playerbar_h)).flex_none()));
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .flex_1()
+                            .min_h_0()
+                            .child(
+                                AnyView::from(self.sidebar.clone())
+                                    .cached(StyleRefinement::default().w(px(sidebar_w)).h_full().flex_none()),
+                            )
+                            .child(self.main.clone())
+                            .child(
+                                AnyView::from(self.right.clone()).cached(StyleRefinement::default().w(px(right_w)).h_full().flex_none()),
+                            ),
+                    )
+                    .child(
+                        AnyView::from(self.playerbar.clone()).cached(StyleRefinement::default().w_full().h(px(t.playerbar_h)).flex_none()),
+                    ),
+            );
 
         let root = root
             .when_some(self.get_info.clone(), |d, gi| d.child(scrim(gi, |_, cx| state::open_get_info(cx, vec![]))))

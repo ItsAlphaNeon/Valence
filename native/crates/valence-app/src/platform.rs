@@ -94,16 +94,28 @@ mod imp {
     pub fn single_instance() -> Option<Instance> {
         use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
         use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, OpenEventW, SetEvent};
-        use windows::core::w;
+        use windows::core::HSTRING;
+        // A sandbox (VALENCE_DATA_DIR) is an instance of its own, so a test build can run beside
+        // the real app.
+        let scope = std::env::var_os("VALENCE_DATA_DIR")
+            .map(|d| {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                d.hash(&mut h);
+                format!(".{:016x}", h.finish())
+            })
+            .unwrap_or_default();
+        let mutex_name = HSTRING::from(format!("Local\\ValenceNative.SingleInstance{scope}"));
+        let event_name = HSTRING::from(format!("Local\\ValenceNative.Show{scope}"));
         unsafe {
-            let mutex = CreateMutexW(None, true, w!("Local\\ValenceNative.SingleInstance")).ok()?;
+            let mutex = CreateMutexW(None, true, &mutex_name).ok()?;
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, w!("Local\\ValenceNative.Show")) {
+                if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, &event_name) {
                     let _ = SetEvent(ev);
                 }
                 return None;
             }
-            let event = CreateEventW(None, false, false, w!("Local\\ValenceNative.Show")).ok()?;
+            let event = CreateEventW(None, false, false, &event_name).ok()?;
             Some(Instance { _mutex: mutex.0 as isize, event: event.0 as isize })
         }
     }
