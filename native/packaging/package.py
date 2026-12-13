@@ -226,6 +226,9 @@ def package_windows(t: Target, exe: Path, version: str) -> list[Path]:
 
     makensis = find_makensis()
     if not makensis:
+        # CI must ship the installer (the updater installs from it); locally the zip will do.
+        if os.environ.get("CI"):
+            raise SystemExit("makensis not found (set MAKENSIS or install NSIS)")
         log("makensis not found: skipping the installer (set MAKENSIS or install NSIS)")
         return out
     setup = DIST / f"{FILE_PREFIX}-Setup-{version}.exe"
