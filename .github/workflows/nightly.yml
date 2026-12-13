@@ -66,9 +66,19 @@ jobs:
       version: ${{ needs.check.outputs.version }}
     secrets: inherit
 
+  # The native (Rust) desktop app, published beside the Electron one as Valence-Native-* until it
+  # replaces it. Its built-in updater reads this release.
+  native:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/native.yml
+    with:
+      only: ${{ vars.NIGHTLY_PLATFORMS || 'windows,macos,linux' }}
+      version: ${{ needs.check.outputs.version }}
+
   publish:
     name: Publish the Nightly release
-    needs: [check, build]
+    needs: [check, build, native]
     # Publishes even when a platform didn't build (GitHub's Mac runners are sometimes unavailable):
     # that platform's files carry over from the previous Nightly and the notes say so. The run still
     # shows as failed, so it doesn't go unnoticed. Nothing is published if nothing built.
@@ -99,12 +109,15 @@ jobs:
           previous=$(gh release view nightly --json name -q .name 2>/dev/null || true)
           declare -A files=(
             [Windows]='Valence-Setup-*.exe Valence-*.msi'
-            [macOS]='Valence-*-mac-*.zip'
-            [Linux]='Valence-*.AppImage'
+            [macOS]='Valence-[0-9]*-mac-*.zip'
+            [Linux]='Valence-[0-9]*.AppImage'
             [Android]='Valence-*-arm.apk Valence-*-x86.apk'
+            [Windows-native]='Valence-Native-Setup-*.exe Valence-Native-*-portable.zip'
+            [macOS-native]='Valence-Native-*-mac-*.zip'
+            [Linux-native]='Valence-Native-*.AppImage'
           )
           : > "$RUNNER_TEMP/carried.md"
-          for system in Windows macOS Linux Android; do
+          for system in Windows macOS Linux Android Windows-native macOS-native Linux-native; do
             read -ra patterns <<< "${files[$system]}"
             built=no
             for p in "${patterns[@]}"; do compgen -G "dist/$p" > /dev/null && built=yes; done
@@ -148,6 +161,9 @@ jobs:
             echo "| macOS | \`…-mac-arm64.zip\` for Apple Silicon, \`…-mac-x64.zip\` for Intel; unzip to get Valence.app |"
             echo "| Linux | \`Valence-….AppImage\` |"
             echo "| Android | \`…-arm.apk\` for phones, \`…-x86.apk\` for emulators |"
+            echo "| Native preview (Windows) | \`Valence-Native-Setup-….exe\`, or the portable zip |"
+            echo "| Native preview (macOS) | \`Valence-Native-…-mac-arm64.zip\` / \`…-mac-x64.zip\` |"
+            echo "| Native preview (Linux) | \`Valence-Native-….AppImage\` |"
             echo
             echo "Valence isn't signed by Apple or Microsoft. The first time: on Windows choose **More info → Run anyway**; on macOS right-click Valence.app and choose **Open**; on Android allow your browser or file manager to install apps."
           } > "$RUNNER_TEMP/notes.md"

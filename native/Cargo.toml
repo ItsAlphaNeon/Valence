@@ -1,0 +1,76 @@
+# Valence native (Rust) rewrite. See native/README.md.
+[workspace]
+resolver = "3"
+members = ["crates/valence-core", "crates/valence-audio", "crates/valence-app", "crates/valence-metadata", "crates/valence-import", "crates/valence-sources"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+valence-core = { path = "crates/valence-core" }
+valence-audio = { path = "crates/valence-audio" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+# valence-core (data layer)
+rusqlite = { version = "0.43", features = ["bundled"] }
+lofty = "0.25"
+notify = "9"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha1 = "0.10"
+hex = "0.4"
+getrandom = "0.3"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+trash = "5"
+percent-encoding = "2"
+tempfile = "3"
+# valence-audio (playback) and valence-metadata
+symphonia = { version = "0.6", default-features = false, features = ["all-codecs", "all-formats", "all-meta", "opt-simd"] }
+cpal = "0.18"
+rubato = "5"
+rtrb = "0.4"
+souvlaki = "0.9"
+discord-rich-presence = "1"
+valence-metadata = { path = "crates/valence-metadata" }
+valence-import = { path = "crates/valence-import" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "http2"] }
+# valence-sources (TIDAL, Bandcamp, rips, YouTube)
+valence-sources = { path = "crates/valence-sources" }
+url = "2"
+base64 = "0.22"
+sha2 = "0.10"
+aes-gcm = "0.10"
+cookie = "0.18"
+cookie_store = { version = "0.22", default-features = false, features = ["serde_json"] }
+roxmltree = "0.20"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+resvg = "0.45"
+wry = { version = "0.57", default-features = false }
+tao = { version = "0.37", default-features = false, features = ["rwh_06"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# gpui's HTTP client pulls in xattr 0.2.3 (via zed-async-tar), which uses libc::ENOATTR; current
+# libc no longer has it on Linux. patches/xattr is 0.2.3 with that one constant fixed.
+[patch.crates-io]
+xattr = { path = "patches/xattr" }

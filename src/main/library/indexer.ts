@@ -181,6 +181,10 @@ export class Indexer {
         added_at = coalesce((SELECT min(added_at) FROM tracks WHERE album_id = @id), added_at)
       WHERE id = @id`)
     this.albumOfTrack = db.prepare('SELECT album_id FROM tracks WHERE id = ?')
+    // An album whose fields were never computed (an older build saved its tracks, then closed
+    // before the end of the scan) has no match title yet; finish it now.
+    for (const r of db.prepare("SELECT id FROM albums WHERE match_title = ''").all() as Array<{ id: number }>) this.dirtyAlbums.add(r.id)
+    if (this.dirtyAlbums.size) this.flushAlbums()
   }
 
   private albumIdFor(relPath: string, tags: TrackTags, now: number): number {

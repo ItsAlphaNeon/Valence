@@ -165,6 +165,18 @@ class UiActions(val app: ValenceApp, val scope: CoroutineScope) {
 
     fun openPlayer() = select(Tab.Player)
 
+    /**
+     * Installs a downloaded update. Android asks once for "Install unknown apps" for Valence; after
+     * allowing it, Install is tapped again (it stays offered in Settings › About).
+     */
+    fun installUpdate() {
+        if (app.updater.canInstall()) app.updater.install()
+        else {
+            notice = Notice("Allow Valence to install apps, then tap Install again")
+            app.updater.allowInstalls(app)
+        }
+    }
+
     /** Counts taps on a tab's button while it was already showing; pages without a back stack (Queues) reset on it. */
     val reselects = mutableStateMapOf<Tab, Int>()
 

@@ -19,8 +19,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 
 /**
- * Musicolet's flat look: one background, a slightly lighter tab bar, grey dialogs, thin grey
- * outlines and a single accent colour picked in Settings (not taken from the album art).
+ * Musicolet's flat look in the logo's colours (ink, bone, orange): one background, a slightly
+ * lighter tab bar, raised dialogs, thin outlines and a single accent colour picked in Settings
+ * (not taken from the album art).
  */
 @Immutable
 data class Palette(
@@ -39,13 +40,13 @@ data class Palette(
     val onAccent: Color,
 )
 
-/** Accent presets offered in Settings (Musicolet's default green first). */
+/** Accent presets offered in Settings: the logo's orange (the default) first, then Musicolet's green. */
 val ACCENTS = listOf(
-    0xFF65FFA0, 0xFF64FFDA, 0xFF4DD0E1, 0xFF82B1FF, 0xFF8C9EFF, 0xFFB388FF,
+    0xFFFF6B2C, 0xFF65FFA0, 0xFF64FFDA, 0xFF4DD0E1, 0xFF82B1FF, 0xFF8C9EFF, 0xFFB388FF,
     0xFFFF80AB, 0xFFFF8A80, 0xFFFFAB40, 0xFFFFD740, 0xFFC6FF00, 0xFFE0E0E0,
 ).map { Color(it) }
 
-const val DEFAULT_ACCENT = "#65FFA0"
+const val DEFAULT_ACCENT = "#FF6B2C"
 
 fun parseAccent(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(ACCENTS[0])
 
@@ -71,19 +72,19 @@ fun palette(mode: String, systemDark: Boolean, accentHex: String): Palette {
     val onAccent = if (ColorUtils.calculateLuminance(accent.toArgb()) > 0.4) Color(0xFF111111) else Color.White
     return when {
         !dark -> Palette(
-            dark = false, bg = Color(0xFFFAFAFA), bar = Color(0xFFEEEEEE), dialog = Color(0xFFFFFFFF),
-            divider = Color(0xFFDADADA), outline = Color(0xFFCCCCCC), text = Color(0xFF1A1A1A), text2 = Color(0xFF5F5F5F),
-            text3 = Color(0xFF8A8A8A), thumb = Color(0xFFC4C4C4), artBg = Color(0xFFE3E3E3), accent = accent, onAccent = onAccent,
+            dark = false, bg = Color(0xFFF8F6F1), bar = Color(0xFFE9E5DC), dialog = Color(0xFFFFFDF9),
+            divider = Color(0xFFDCD7CD), outline = Color(0xFFC7C1B6), text = Color(0xFF16181D), text2 = Color(0xFF585A60),
+            text3 = Color(0xFF84858A), thumb = Color(0xFFC5BFB4), artBg = Color(0xFFE3DED4), accent = accent, onAccent = onAccent,
         )
         mode == "black" -> Palette(
-            dark = true, bg = Color.Black, bar = Color(0xFF0F0F0F), dialog = Color(0xFF1E1E1E),
-            divider = Color(0xFF2C2C2C), outline = Color(0xFF353535), text = Color.White, text2 = Color(0xFFB0B0B0),
-            text3 = Color(0xFF8A8A8A), thumb = Color(0xFF3A3A3A), artBg = Color(0xFF1A1A1A), accent = accent, onAccent = onAccent,
+            dark = true, bg = Color.Black, bar = Color(0xFF0C0D10), dialog = Color(0xFF1B1D22),
+            divider = Color(0xFF22252B), outline = Color(0xFF33363D), text = Color(0xFFEDE6D8), text2 = Color(0xFFB3ADA2),
+            text3 = Color(0xFF8E897F), thumb = Color(0xFF2F3238), artBg = Color(0xFF16181D), accent = accent, onAccent = onAccent,
         )
         else -> Palette(
-            dark = true, bg = Color(0xFF181818), bar = Color(0xFF212121), dialog = Color(0xFF323232),
-            divider = Color(0xFF424242), outline = Color(0xFF474747), text = Color.White, text2 = Color(0xFFB3B3B3),
-            text3 = Color(0xFF909090), thumb = Color(0xFF424242), artBg = Color(0xFF2A2A2A), accent = accent, onAccent = onAccent,
+            dark = true, bg = Color(0xFF16181D), bar = Color(0xFF1D2027), dialog = Color(0xFF2A2D35),
+            divider = Color(0xFF363A43), outline = Color(0xFF444851), text = Color(0xFFEDE6D8), text2 = Color(0xFFB3ADA2),
+            text3 = Color(0xFF8E897F), thumb = Color(0xFF363A43), artBg = Color(0xFF24272E), accent = accent, onAccent = onAccent,
         )
     }
 }
@@ -109,7 +110,7 @@ fun ValenceTheme(mode: String, accent: String, content: @Composable () -> Unit) 
             tertiary = p.accent, background = p.bg, onBackground = p.text, surface = p.bg, onSurface = p.text,
             surfaceVariant = p.bar, onSurfaceVariant = p.text2, surfaceContainerLowest = p.bg, surfaceContainerLow = p.bar,
             surfaceContainer = p.bar, surfaceContainerHigh = p.dialog, surfaceContainerHighest = p.dialog,
-            outline = p.outline, outlineVariant = p.divider, inverseSurface = Color(0xFFE6E6E6), inverseOnSurface = Color(0xFF1A1A1A),
+            outline = p.outline, outlineVariant = p.divider, inverseSurface = Color(0xFFEDE6D8), inverseOnSurface = Color(0xFF16181D),
         ) else lightColorScheme(
             primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accent.copy(alpha = 0.18f).compositeOver(p.dialog),
             onPrimaryContainer = p.text, secondary = p.text2, onSecondary = p.bg, secondaryContainer = p.bar, onSecondaryContainer = p.text,

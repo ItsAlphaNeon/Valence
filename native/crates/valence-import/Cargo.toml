@@ -1,0 +1,31 @@
+[package]
+name = "valence-import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valence-core.workspace = true
+valence-metadata.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+rusqlite.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+regex.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+trash.workspace = true
+sha1.workspace = true
+hex.workspace = true
+zip.workspace = true
+notify.workspace = true
+fs4 = { version = "0.13", features = ["sync"] }
+
+[dev-dependencies]
+tempfile.workspace = true

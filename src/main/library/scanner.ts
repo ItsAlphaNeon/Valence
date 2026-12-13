@@ -195,6 +195,7 @@ export async function scanLibrary(opts: ScanOptions): Promise<ScanResult> {
   // Probe in parallel, write in batched transactions.
   const pending: Array<{ f: WalkEntry; probe: Awaited<ReturnType<typeof probeFile>> }> = []
   const pathExists = (rel: string) => seen.has(rel) || onDisk(rel)
+  const touched = new Set<number>()
   const flush = () => {
     if (!pending.length) return
     const batch = pending.splice(0)
@@ -205,6 +206,10 @@ export async function scanLibrary(opts: ScanOptions): Promise<ScanResult> {
         else result.updated++
         if (r.kind === 'move' && r.from) result.moved.push({ from: r.from, to: f.rel })
       }
+      // Albums are brought up to date in the same transaction as their tracks. Waiting for the end
+      // of the scan lost them when the app closed mid-scan: the tracks were saved, the next scan saw
+      // them unchanged, and their albums kept no cover, year or rip mark (rips showed in Albums).
+      for (const id of indexer.flushAlbums()) touched.add(id)
     })()
   }
   let done = 0
@@ -237,7 +242,8 @@ export async function scanLibrary(opts: ScanOptions): Promise<ScanResult> {
       }
     })()
   }
-  result.touchedAlbums = indexer.flushAlbums()
+  for (const id of indexer.flushAlbums()) touched.add(id)
+  result.touchedAlbums = [...touched]
   result.durationMs = Date.now() - t0
   return result
 }

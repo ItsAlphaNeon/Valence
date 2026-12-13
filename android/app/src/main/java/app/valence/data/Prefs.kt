@@ -2,6 +2,7 @@ package app.valence.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.valence.ui.theme.DEFAULT_ACCENT
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +43,7 @@ class Prefs(context: Context) {
 
     // Appearance
     val theme = string("theme", "dark") // system | light | dark | black
-    val accent = string("accent", "#65FFA0")
+    val accent = string("accent", DEFAULT_ACCENT)
     /** Enabled tabs, in order (Musicolet's "Arrange tabs"); see ui.Tab. */
     val tabs = string("tabs", "queues,player,albums,artists,rips,playlists")
     val lastTab = string("lastTab", "player")
@@ -85,6 +86,8 @@ class Prefs(context: Context) {
     val castReceiverId = string("castReceiverId", "")
     val keepScreenOn = bool("keepScreenOn", false) // while Now Playing is open
     val lastScanAt = Pref("lastScanAt", 0L, { k, d -> getLong(k, d) }, { k, v -> putLong(k, v) })
+    val autoUpdate = bool("autoUpdate", true)
+    val lastUpdateCheck = Pref("lastUpdateCheck", 0L, { k, d -> getLong(k, d) }, { k, v -> putLong(k, v) })
     val scanVersion = int("scanVersion", 0)
 
     companion object {

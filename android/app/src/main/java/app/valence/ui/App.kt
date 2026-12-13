@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -133,6 +134,11 @@ private fun Shell(ui: UiActions, tabs: List<Tab>, pager: PagerState) {
             snackbar.showSnackbar(it)
             app.playback.clearError()
         }
+    }
+    // A finished update download offers Install (it's also in Settings › About).
+    DisposableEffect(app.updater) {
+        app.updater.readyListener = { r -> ui.notice = Notice("Valence ${r.version} is ready", "Install") { ui.installUpdate() } }
+        onDispose { app.updater.readyListener = null }
     }
     // A newer notice replaces the one showing (relaunching cancels the old snackbar).
     val notice = ui.notice

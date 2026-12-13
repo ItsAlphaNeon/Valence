@@ -20,9 +20,9 @@ export interface AccentPreset {
 }
 
 export const ACCENTS: AccentPreset[] = [
+  { id: 'neon', name: 'Neon', hex: '#ff6b2c', note: 'The logo’s orange' },
   { id: 'oganesson', name: 'Oganesson', hex: '#65ffa0', note: 'Mint, like Musicolet' },
   { id: 'argon', name: 'Argon', hex: '#a78bfa', note: 'Soft lavender' },
-  { id: 'neon', name: 'Neon', hex: '#ff6b4a', note: 'Warm red-orange' },
   { id: 'helium', name: 'Helium', hex: '#ffb45c', note: 'Peach gold' },
   { id: 'xenon', name: 'Xenon', hex: '#5b9dff', note: 'Electric blue' },
   { id: 'krypton', name: 'Krypton', hex: '#e9eef6', note: 'Ice white' },

@@ -1,5 +1,5 @@
-/* Valence design tokens: the Android app's (Musicolet's) look.
- * Flat greys: bars on --base, content on --panel, menus and dialogs on --elev, hairlines between.
+/* Valence design tokens: the Android app's (Musicolet's) layout in the logo's colours (ink, bone,
+ * one orange electron). Flat surfaces: bars on --base, content on --panel, menus and dialogs on --elev, hairlines between.
  * html[data-theme] picks a palette, html[data-scheme] is the resolved light/dark, html[data-art]
  * is album-art theming (off | accent | full). The accent arrives as --tint-r/g/b, the playing
  * album's color as --art-r/g/b (registered, so palette changes animate). */
@@ -53,35 +53,35 @@
   --dur: 160ms;
   --dur-slow: 360ms;
 
-  --tint-r: 101;
-  --tint-g: 255;
-  --tint-b: 160;
+  --tint-r: 255;
+  --tint-g: 107;
+  --tint-b: 44;
   --accent: rgb(var(--tint-r) var(--tint-g) var(--tint-b));
   --accent-fg: #000;
   --accent-soft: rgb(var(--tint-r) var(--tint-g) var(--tint-b) / 0.18);
   --accent-hover: color-mix(in oklab, var(--accent) 85%, #fff);
   --art: rgb(var(--art-r) var(--art-g) var(--art-b));
 
-  /* Palette: Dark (Musicolet). Bars (top bar, sidebar, player bar) on --base, content on --panel,
-     menus and dialogs on --elev, thin --sep / --border lines. */
-  --base: #212121;
-  --panel: #181818;
-  --panel-2: #1c1c1c;
+  /* Palette: Dark (the logo's ink and bone). Bars (top bar, sidebar, player bar) on --base, content
+     on --panel, menus and dialogs on --elev, thin --sep / --border lines. */
+  --base: #1d2027;
+  --panel: #16181d;
+  --panel-2: #1a1c22;
   --panel-border: transparent;
-  --card-hover: #222;
-  --elev: #323232;
-  --elev-2: #424242;
-  --surface: #181818;
+  --card-hover: #20232a;
+  --elev: #2a2d35;
+  --elev-2: #363a43;
+  --surface: #16181d;
   --surface-2: rgb(255 255 255 / 0.055);
   --surface-hover: rgb(255 255 255 / 0.085);
   --surface-active: rgb(255 255 255 / 0.15);
-  --fg: #fff;
-  --fg-2: #b3b3b3;
-  --fg-3: #909090;
-  --sep: #383838;
-  --line: #2c2c2c;
-  --border: #474747;
-  --menu-sep: #575757;
+  --fg: #ede6d8;
+  --fg-2: #b3ada2;
+  --fg-3: #8e897f;
+  --sep: #30333b;
+  --line: #24272e;
+  --border: #444851;
+  --menu-sep: #50545d;
   --danger: #ff8a80;
   --ok: #65ffa0;
   --warn: #ffab40;
@@ -89,8 +89,8 @@
   --shadow-art: none;
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.45);
   --shadow-card: none;
-  --scrollbar: #424242;
-  --scrollbar-hover: #5a5a5a;
+  --scrollbar: #3a3e47;
+  --scrollbar-hover: #555a64;
 
   /* Compatibility aliases for view stylesheets written against the old tokens. */
   --bg: var(--base);
@@ -108,18 +108,18 @@
 
 /* ---- Palettes ---- */
 :root[data-theme='black'] {
-  --base: #0f0f0f;
+  --base: #0c0d10;
   --panel: #000;
-  --panel-2: #080808;
-  --card-hover: #121212;
-  --elev: #1e1e1e;
-  --elev-2: #2c2c2c;
+  --panel-2: #07080a;
+  --card-hover: #111317;
+  --elev: #1b1d22;
+  --elev-2: #282b31;
   --surface: #000;
-  --sep: #262626;
-  --line: #1c1c1c;
-  --border: #353535;
-  --menu-sep: #3a3a3a;
-  --scrollbar: #333;
+  --sep: #22252b;
+  --line: #191b20;
+  --border: #33363d;
+  --menu-sep: #3a3d44;
+  --scrollbar: #2f3238;
 }
 :root[data-theme='midnight'] {
   --base: #121729;
@@ -129,6 +129,7 @@
   --elev: #222a45;
   --elev-2: #2e3757;
   --surface: #0d1120;
+  --fg: #fff;
   --fg-2: #a8b0c8;
   --fg-3: #7d84a0;
   --sep: #262d48;
@@ -156,30 +157,30 @@
 }
 :root[data-scheme='light'] {
   color-scheme: light;
-  --base: #eeeeee;
-  --panel: #fafafa;
-  --panel-2: #f4f4f4;
-  --card-hover: #f0f0f0;
-  --elev: #fff;
-  --elev-2: #ececec;
-  --surface: #fafafa;
-  --surface-2: rgb(0 0 0 / 0.045);
-  --surface-hover: rgb(0 0 0 / 0.06);
-  --surface-active: rgb(0 0 0 / 0.12);
-  --fg: #1a1a1a;
-  --fg-2: #5f5f5f;
-  --fg-3: #8a8a8a;
-  --sep: #dadada;
-  --line: #e0e0e0;
-  --border: #c8c8c8;
-  --menu-sep: #dddddd;
+  --base: #e9e5dc;
+  --panel: #f8f6f1;
+  --panel-2: #f2efe8;
+  --card-hover: #efebe3;
+  --elev: #fffdf9;
+  --elev-2: #e9e5dc;
+  --surface: #f8f6f1;
+  --surface-2: rgb(22 24 29 / 0.045);
+  --surface-hover: rgb(22 24 29 / 0.06);
+  --surface-active: rgb(22 24 29 / 0.12);
+  --fg: #16181d;
+  --fg-2: #585a60;
+  --fg-3: #84858a;
+  --sep: #dcd7cd;
+  --line: #e3ded4;
+  --border: #c7c1b6;
+  --menu-sep: #dbd6cc;
   --danger: #d6334a;
   --ok: #1f9d63;
   --warn: #c77600;
   --hdr-mix: 34%;
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
-  --scrollbar: #c4c4c4;
-  --scrollbar-hover: #a8a8a8;
+  --scrollbar: #c5bfb4;
+  --scrollbar-hover: #a9a397;
 }
 :root[data-theme='paper'] {
   --base: #ece4d7;
@@ -202,20 +203,20 @@
 
 /* ---- Album-art theming: the whole window takes on the playing album's color ---- */
 :root[data-art='full'] {
-  --base: color-mix(in oklab, var(--art) 16%, #212121);
-  --panel: color-mix(in oklab, var(--art) 11%, #181818);
-  --panel-2: color-mix(in oklab, var(--art) 12%, #1c1c1c);
-  --card-hover: color-mix(in oklab, var(--art) 14%, #222);
-  --elev: color-mix(in oklab, var(--art) 14%, #323232);
-  --surface: color-mix(in oklab, var(--art) 11%, #181818);
+  --base: color-mix(in oklab, var(--art) 16%, #1d2027);
+  --panel: color-mix(in oklab, var(--art) 11%, #16181d);
+  --panel-2: color-mix(in oklab, var(--art) 12%, #1a1c22);
+  --card-hover: color-mix(in oklab, var(--art) 14%, #20232a);
+  --elev: color-mix(in oklab, var(--art) 14%, #2a2d35);
+  --surface: color-mix(in oklab, var(--art) 11%, #16181d);
 }
 :root[data-art='full'][data-scheme='light'] {
-  --base: color-mix(in oklab, var(--art) 16%, #eeeeee);
-  --panel: color-mix(in oklab, var(--art) 7%, #fafafa);
-  --panel-2: color-mix(in oklab, var(--art) 9%, #f4f4f4);
-  --card-hover: color-mix(in oklab, var(--art) 11%, #f0f0f0);
-  --elev: color-mix(in oklab, var(--art) 5%, #fff);
-  --surface: color-mix(in oklab, var(--art) 7%, #fafafa);
+  --base: color-mix(in oklab, var(--art) 16%, #e9e5dc);
+  --panel: color-mix(in oklab, var(--art) 7%, #f8f6f1);
+  --panel-2: color-mix(in oklab, var(--art) 9%, #f2efe8);
+  --card-hover: color-mix(in oklab, var(--art) 11%, #efebe3);
+  --elev: color-mix(in oklab, var(--art) 5%, #fffdf9);
+  --surface: color-mix(in oklab, var(--art) 7%, #f8f6f1);
 }
 :root[data-art='full'] {
   transition:

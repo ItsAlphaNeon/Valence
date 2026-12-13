@@ -28,10 +28,10 @@ export interface ThemeDef {
 }
 
 export const BUILTIN_THEMES: ThemeDef[] = [
-  { id: 'dark', name: 'Dark', scheme: 'dark', description: 'Musicolet’s dark grey, like the phone app.', preview: ['#212121', '#181818', '#323232', '#fff'] },
-  { id: 'black', name: 'Black (AMOLED)', scheme: 'dark', description: 'Pure black, easy on OLED screens.', preview: ['#0f0f0f', '#000', '#1e1e1e', '#fff'] },
-  { id: 'light', name: 'Light', scheme: 'light', description: 'Light grey bars around white.', preview: ['#eeeeee', '#fafafa', '#ffffff', '#1a1a1a'] },
-  { id: 'system', name: 'Follow system', description: 'Dark or Light, following your system setting.', preview: ['#212121', '#181818', '#fafafa', '#fff'] },
+  { id: 'dark', name: 'Dark', scheme: 'dark', description: 'Ink and bone, the logo’s colours.', preview: ['#1d2027', '#16181d', '#2a2d35', '#ede6d8'] },
+  { id: 'black', name: 'Black (AMOLED)', scheme: 'dark', description: 'Pure black, easy on OLED screens.', preview: ['#0c0d10', '#000', '#1b1d22', '#ede6d8'] },
+  { id: 'light', name: 'Light', scheme: 'light', description: 'Bone bars around off-white, with ink text.', preview: ['#e9e5dc', '#f8f6f1', '#fffdf9', '#16181d'] },
+  { id: 'system', name: 'Follow system', description: 'Dark or Light, following your system setting.', preview: ['#1d2027', '#16181d', '#f8f6f1', '#ede6d8'] },
   { id: 'midnight', name: 'Midnight', scheme: 'dark', description: 'Inky blue-black, cool and calm.', preview: ['#121729', '#0d1120', '#222a45', '#fff'] },
   { id: 'ember', name: 'Ember', scheme: 'dark', description: 'Warm, low-light browns.', preview: ['#1c1611', '#16110d', '#30261e', '#fbf3ea'] },
   { id: 'paper', name: 'Paper', scheme: 'light', description: 'Warm cream, like a liner note.', preview: ['#ece4d7', '#faf6ef', '#fffdf8', '#2b241e'] },
