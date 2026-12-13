@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use valence_core::{Core, EnvOptions};
+use valence_import::pipeline::{DuplicateAction, DuplicateChoice, DuplicatePick, ReviewChoice};
 use valence_import::queue::JobStatus;
 use valence_import::service::ImportService;
 
@@ -93,13 +94,35 @@ fn folder_import_places_tags_archives_and_undoes() {
     let masters: Vec<_> = walk(&tmp.path().join("archive")).into_iter().filter(|p| p.ends_with(".flac")).collect();
     assert_eq!(masters.len(), 2, "{masters:?}");
 
-    // Importing the same files again skips them (already in the library).
+    // Importing the same files again stops to ask what to do with the copies.
     let again = svc.import_paths(&[src.parent().unwrap().to_path_buf()]).unwrap();
     svc.queue.idle(Duration::from_millis(100));
     let j2 = svc.queue.get(&again[0]).unwrap();
     assert!(j2.release_keys == job.release_keys);
+    assert_eq!(j2.status, JobStatus::Review, "job: {j2:?}");
+    let dups = j2.review.as_ref().and_then(|r| r.data.duplicates.clone()).expect("a duplicates question");
+    assert_eq!((dups.tracks.len(), dups.files), (2, 2), "{dups:#?}");
+    assert!(dups.tracks.iter().all(|t| t.suggested == DuplicateAction::Skip), "same quality: skip by default");
+
+    // Keep the library's first song; add the second as a separate "Clean" edition.
+    let picks = vec![
+        DuplicatePick { index: dups.tracks[0].index, action: DuplicateAction::Skip },
+        DuplicatePick { index: dups.tracks[1].index, action: DuplicateAction::KeepBoth },
+    ];
+    svc.resolve_review(
+        &j2.id,
+        ReviewChoice { duplicates: Some(DuplicateChoice { picks, version: Some("Clean".into()) }), ..Default::default() },
+    );
+    svc.queue.idle(Duration::from_millis(100));
+    let j2 = svc.queue.get(&again[0]).unwrap();
+    assert_eq!(j2.status, JobStatus::Done, "job: {j2:?}");
     let r2 = svc.report(j2.report_id.as_deref().unwrap()).unwrap();
-    assert_eq!((r2.summary.added, r2.summary.skipped), (0, 2), "{r2:#?}");
+    assert_eq!((r2.summary.added, r2.summary.skipped), (1, 1), "{r2:#?}");
+    let kept = r2.actions.iter().find(|a| a.kind == valence_import::report::ActionKind::Add).and_then(|a| a.rel_path.clone()).unwrap();
+    let probe = valence_core::tags::probe_file(&lib.join(&kept), false).unwrap();
+    assert!(probe.tags.album.as_deref().is_some_and(|a| a.ends_with(" (Clean)")), "{kept}: {:?}", probe.tags.album);
+    assert_eq!(core.library.stats().unwrap().tracks, 3);
+    assert!(svc.undo(&r2.id).unwrap().errors.is_empty());
 
     // Undo removes the files from the library, the archive and the index.
     let out = svc.undo(&report.id).unwrap();

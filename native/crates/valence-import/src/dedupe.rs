@@ -30,10 +30,11 @@ pub struct ExistingTrack {
     pub title: String,
     pub owner_device: Option<String>,
     pub rating: u8,
+    pub explicit: bool,
 }
 
 const COLS: &str = "id, rel_path, valence_id, source_quality, lossless, codec, bitrate, sample_rate, bit_depth, duration_ms, album, \
-                    album_artist, artist, title, owner_device, rating";
+                    album_artist, artist, title, owner_device, rating, explicit";
 
 fn from_row(r: &Row<'_>) -> rusqlite::Result<ExistingTrack> {
     let n = |i: usize| -> rusqlite::Result<i64> { Ok(r.get::<_, Option<i64>>(i)?.unwrap_or(0)) };
@@ -55,6 +56,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<ExistingTrack> {
         title: s(13)?,
         owner_device: r.get(14)?,
         rating: n(15)?.clamp(0, 5) as u8,
+        explicit: n(16)? != 0,
     })
 }
 
@@ -159,6 +161,13 @@ pub enum DedupeDecision {
 impl DedupeDecision {
     pub fn is_skip(&self) -> bool {
         matches!(self, DedupeDecision::Skip { .. })
+    }
+    /// The library copy this matched, if any.
+    pub fn existing(&self) -> Option<&ExistingTrack> {
+        match self {
+            DedupeDecision::Upgrade(e) | DedupeDecision::Skip { existing: e, .. } => Some(e),
+            DedupeDecision::Add => None,
+        }
     }
     pub fn upgrading(&self) -> Option<&ExistingTrack> {
         match self {

@@ -1,6 +1,7 @@
 //! Import (port of `views/import/ImportView.tsx`): the queue (downloads + file imports), Needs
 //! Review and Reports, with the archive chip, the Inbox and the import pickers in the header.
 
+pub mod duplicates;
 mod queue;
 mod reports;
 mod review;

@@ -122,6 +122,7 @@ pub struct Shell {
     palette: Option<Entity<palette::CommandPalette>>,
     prompt: Option<(Entity<InputState>, state::Prompt)>,
     get_info: Option<Entity<crate::views::get_info::GetInfo>>,
+    duplicates: Option<Entity<crate::views::import::duplicates::DuplicatePrompt>>,
     onboarding: Option<Entity<onboarding::Onboarding>>,
     taskbar: Option<f32>,
     title: String,
@@ -154,6 +155,7 @@ impl Shell {
             palette: None,
             prompt: None,
             get_info: None,
+            duplicates: None,
             onboarding: None,
             taskbar: None,
             title: String::new(),
@@ -165,6 +167,7 @@ impl Shell {
     fn sync_overlays(&mut self, app: &Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) {
         let s = app.read(cx);
         let (want_palette, prompt, get_info, onboarding) = (s.palette, s.prompt.clone(), s.get_info.clone(), s.onboarding);
+        let duplicates = s.duplicates.clone();
         // Taskbar progress while the library scans (imports, phase 2, will report here too).
         let progress = s.scan.filter(|p| p.1 > 0).map(|(d, t)| d as f32 / t as f32);
         if progress != self.taskbar {
@@ -197,6 +200,16 @@ impl Shell {
             }
             _ => {}
         }
+        match (duplicates, &self.duplicates) {
+            (Some(id), None) => {
+                self.duplicates = Some(cx.new(|cx| crate::views::import::duplicates::DuplicatePrompt::new(id, window, cx)));
+            }
+            (None, Some(_)) => {
+                self.duplicates = None;
+                window.focus(&self.focus);
+            }
+            _ => {}
+        }
         if onboarding && self.onboarding.is_none() {
             self.onboarding = Some(cx.new(|cx| onboarding::Onboarding::new(window, cx)));
         } else if !onboarding {
@@ -220,6 +233,8 @@ impl Shell {
                 s.prompt = None;
             } else if s.get_info.is_some() {
                 s.get_info = None;
+            } else if s.duplicates.is_some() {
+                s.duplicates = None;
             } else if s.drawer.is_some() && !s.onboarding {
                 s.set_drawer(None, cx);
             }
@@ -377,6 +392,7 @@ pub fn modal(id: &'static str, title: impl Into<SharedString>, width: f32, t: &c
                         s.prompt = None;
                         s.confirm = None;
                         s.get_info = None;
+                        s.duplicates = None;
                         s.shortcuts = false;
                         cx.notify();
                     })
@@ -578,6 +594,7 @@ impl Render for Shell {
 
         let root = root
             .when_some(self.get_info.clone(), |d, gi| d.child(scrim(gi, |_, cx| state::open_get_info(cx, vec![]))))
+            .when_some(self.duplicates.clone(), |d, p| d.child(scrim(p, |_, cx| crate::views::import::duplicates::open(cx, None))))
             .when_some(art_view, |d, av| d.child(art_viewer::render(av, window, cx)))
             .when_some(self.palette.clone(), |d, p| {
                 d.child(gpui::deferred(div().absolute().top_0().left_0().size_full().child(p)).with_priority(6))

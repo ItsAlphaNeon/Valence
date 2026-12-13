@@ -379,6 +379,11 @@ impl ImportQueueImpl {
     pub fn resolve_review(&self, id: &str, choice: ReviewChoice) {
         let Some(job) = self.get(id) else { return };
         let (JobStatus::Review, Some(review)) = (job.status, job.review) else { return };
+        // Answering the duplicates question keeps the release chosen before it.
+        let choice = match (&review.data.duplicates, review.choice.clone()) {
+            (Some(_), Some(prior)) => ReviewChoice { duplicates: choice.duplicates, ..prior },
+            _ => choice,
+        };
         self.update(
             id,
             JobFields {
@@ -783,6 +788,7 @@ impl ImportQueueImpl {
                 }),
                 choice: job.review.as_ref().and_then(|r| r.choice.clone()),
                 review_ambiguous: job.source == "import",
+                review_duplicates: job.source != "youtube",
             };
             let outcome = self.with_pipeline_slot(|| {
                 cancel.check()?;
@@ -798,8 +804,12 @@ impl ImportQueueImpl {
                     status: Some(JobStatus::Review),
                     stage: Some(None),
                     progress: Some(0.),
-                    message: msg("Needs review"),
-                    review: Some(Some(JobReview { data: review, choice: None })),
+                    message: msg(if review.duplicates.is_some() { "Already in your library" } else { "Needs review" }),
+                    // A duplicates question can follow a release already picked; keep that pick.
+                    review: Some(Some(JobReview {
+                        choice: if review.duplicates.is_some() { job.review.as_ref().and_then(|r| r.choice.clone()) } else { None },
+                        data: review,
+                    })),
                     ..Default::default()
                 },
                 false,

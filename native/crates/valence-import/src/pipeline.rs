@@ -29,7 +29,7 @@ use valence_metadata::{
 };
 
 use crate::archive::{Archive, Placed};
-use crate::dedupe::{DedupeDecision, ExistingTrack, claim_valence_id, decide, find_youtube_video, format_quality};
+use crate::dedupe::{DedupeDecision, ExistingTrack, claim_valence_id, decide, existing_quality, find_youtube_video, format_quality};
 use crate::report::{ActionKind, Identified, ImportAction, ImportReport, Rekey, ReportSummary, Reports, Restore, Undo, now_ms};
 use crate::source::{CancelToken, SourceError, SourceErrorKind, SourceRelease};
 
@@ -66,6 +66,81 @@ pub struct ReviewData {
     pub score: f64,
     pub candidates: Vec<ReleaseCandidate>,
     pub tracks: Vec<ReviewTrack>,
+    /// Set when the import waits on what to do with tracks the library already has, rather than
+    /// on which release it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<DuplicateReview>,
+}
+
+/// What to do with an incoming track that matches one already in the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DuplicateAction {
+    /// Keep the library copy; don't import this file.
+    Skip,
+    /// Import this file in place of the library copy (it keeps the copy's plays and rating).
+    Replace,
+    /// Import it as a track of its own, next to the library copy.
+    KeepBoth,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateTrack {
+    /// Position among the import's readable files (stable across re-runs).
+    pub index: usize,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    /// Encoded source quality ("lossless:16:44100", "lossy:mp3:320").
+    pub quality: String,
+    pub explicit: bool,
+    pub existing_rel_path: String,
+    pub existing_album: String,
+    pub existing_quality: String,
+    pub existing_explicit: bool,
+    pub existing_duration_ms: u64,
+    /// What Valence would pick by itself.
+    pub suggested: DuplicateAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateReview {
+    pub tracks: Vec<DuplicateTrack>,
+    /// Readable files in the import, duplicates or not.
+    pub files: usize,
+    /// A version name to suggest ("Clean", "Explicit") when the copies look like two editions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicatePick {
+    pub index: usize,
+    pub action: DuplicateAction,
+}
+
+/// The answer to a [`DuplicateReview`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateChoice {
+    pub picks: Vec<DuplicatePick>,
+    /// Added to the album title of every imported track ("Album (Clean)"), so a second edition
+    /// becomes an album of its own instead of sharing one with the library copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl DuplicateChoice {
+    fn action(&self, index: usize) -> Option<DuplicateAction> {
+        self.picks.iter().find(|p| p.index == index).map(|p| p.action)
+    }
+    fn version(&self) -> Option<&str> {
+        self.version.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
 }
 
 /// Resolution chosen in the Review UI.
@@ -76,6 +151,8 @@ pub struct ReviewChoice {
     pub release_id: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_is: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<DuplicateChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,6 +171,10 @@ pub struct PipelineOptions {
     pub choice: Option<ReviewChoice>,
     /// Loose imports: park ambiguous matches for review instead of importing as-is.
     pub review_ambiguous: bool,
+    /// Ask before skipping or replacing tracks the library already has. Loose imports ask about
+    /// every match; downloads only when the copies differ in being explicit (clean vs explicit
+    /// editions), since a better copy of the same download should replace the old one by itself.
+    pub review_duplicates: bool,
 }
 
 const VIDEO_IN_LIBRARY: &str = "This video is already in the library";
@@ -105,6 +186,19 @@ struct Prepared {
     tags: TrackTags,
     decision: DedupeDecision,
     loudness: Option<Loudness>,
+}
+
+fn apply_duplicate_action(action: DuplicateAction, existing: ExistingTrack) -> DedupeDecision {
+    match action {
+        DuplicateAction::Skip => DedupeDecision::Skip { existing, reason: "You chose to keep the library copy".into() },
+        DuplicateAction::Replace => DedupeDecision::Upgrade(existing),
+        DuplicateAction::KeepBoth => DedupeDecision::Add,
+    }
+}
+
+/// "Album" + "Clean" → "Album (Clean)", unless the title already says so.
+fn with_version(album: &str, version: &str) -> String {
+    if album.to_lowercase().contains(&version.to_lowercase()) { album.to_string() } else { format!("{album} ({version})") }
 }
 
 /// `{ ...a, ...b, ... }` over tags: later layers win where they have a value.
@@ -374,6 +468,7 @@ pub fn run_pipeline(release: &SourceRelease, deps: &PipelineDeps, opts: &Pipelin
                             rel_path: Some(rel_paths[k].clone()),
                         })
                         .collect(),
+                    duplicates: None,
                 }));
             }
         }
@@ -383,6 +478,9 @@ pub fn run_pipeline(release: &SourceRelease, deps: &PipelineDeps, opts: &Pipelin
     // 4. Merge per track.
     let mut prepared: Vec<Prepared> = Vec::new();
     let mut claimed_ids = HashSet::new();
+    let dup_choice = choice.duplicates.clone();
+    let version = dup_choice.as_ref().and_then(|c| c.version()).map(str::to_string);
+    let mut duplicates: Vec<DuplicateTrack> = Vec::new();
     let bandcamp_tags: Vec<GenreVote> = release
         .raw
         .get("tags")
@@ -438,13 +536,51 @@ pub fn run_pipeline(release: &SourceRelease, deps: &PipelineDeps, opts: &Pipelin
             tags.title = Some(if stem.is_empty() { "Untitled".into() } else { stem.to_string() });
         }
         let quality = decode_source_quality(tags.source_quality.as_deref()).unwrap_or_else(|| format_quality(&probe.format));
-        let decision = match youtube_video(&tags) {
+        let mut decision = match youtube_video(&tags) {
             Some(vid) => match youtube_copy(&tags, &vid) {
                 Some(copy) => DedupeDecision::Skip { existing: copy, reason: VIDEO_IN_LIBRARY.into() },
                 None => DedupeDecision::Add,
             },
             None => decide(&library.db().read(), &tags, probe.format.duration_ms, &quality)?,
         };
+        if youtube_video(&tags).is_none()
+            && let Some(existing) = decision.existing().cloned()
+        {
+            match dup_choice.as_ref().map(|c| c.action(k)) {
+                Some(Some(action)) => decision = apply_duplicate_action(action, existing),
+                Some(None) => {}
+                None => {
+                    let explicit = tags.explicit.unwrap_or(false);
+                    let editions = explicit != existing.explicit;
+                    if opts.review_duplicates && (is_loose || editions) {
+                        duplicates.push(DuplicateTrack {
+                            index: k,
+                            title: tags.title.clone().unwrap_or_default(),
+                            artist: tags.artist.clone().or(tags.albumartist.clone()).unwrap_or_default(),
+                            album: tags.album.clone().unwrap_or_default(),
+                            duration_ms: probe.format.duration_ms,
+                            quality: encode_source_quality(&quality),
+                            explicit,
+                            existing_rel_path: existing.rel_path.clone(),
+                            existing_album: existing.album.clone(),
+                            existing_quality: encode_source_quality(&existing_quality(&existing)),
+                            existing_explicit: existing.explicit,
+                            existing_duration_ms: existing.duration_ms,
+                            suggested: if editions {
+                                DuplicateAction::KeepBoth
+                            } else if decision.upgrading().is_some() {
+                                DuplicateAction::Replace
+                            } else {
+                                DuplicateAction::Skip
+                            },
+                        });
+                    }
+                }
+            }
+        }
+        if let (Some(v), DedupeDecision::Add) = (&version, &decision) {
+            tags.album = tags.album.as_deref().filter(|a| !a.trim().is_empty()).map(|a| with_version(a, v));
+        }
         if let DedupeDecision::Upgrade(existing) = &decision {
             // A better copy replaces the track rather than starting a new one: it keeps the
             // track's Valence ID (plays, likes and playlists follow on every device) and its rating.
@@ -460,6 +596,25 @@ pub fn run_pipeline(release: &SourceRelease, deps: &PipelineDeps, opts: &Pipelin
             tags.valence_id = Some(claim_valence_id(&library.db().read(), tags.valence_id.as_deref(), replacing, &mut claimed_ids));
         }
         prepared.push(Prepared { index: k, src: t.file.clone(), probe: probe.clone(), tags, decision, loudness: None });
+    }
+    if !duplicates.is_empty() {
+        let names = |t: &DuplicateTrack| format!("{} {}", t.album, rel_paths[t.index]).to_lowercase();
+        let version = if duplicates.iter().any(|t| t.explicit != t.existing_explicit) {
+            Some(if duplicates.iter().any(|t| t.explicit) { "Explicit" } else { "Clean" })
+        } else if duplicates.iter().any(|t| names(t).contains("clean")) {
+            Some("Clean")
+        } else if duplicates.iter().any(|t| names(t).contains("explicit")) {
+            Some("Explicit")
+        } else {
+            None
+        };
+        return Ok(PipelineOutcome::Review(ReviewData {
+            status: ident.as_ref().map_or(MatchStatus::Unmatched, |i| i.status),
+            score: ident.as_ref().map_or(0., |i| i.score),
+            candidates: Vec::new(),
+            tracks: Vec::new(),
+            duplicates: Some(DuplicateReview { tracks: duplicates, files: live.len(), version: version.map(str::to_string) }),
+        }));
     }
     ensure_totals(&mut prepared);
 

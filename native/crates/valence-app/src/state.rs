@@ -392,6 +392,8 @@ pub struct AppState {
     pub onboarding: bool,
     pub art_view: Option<ArtView>,
     pub get_info: Option<Vec<i64>>,
+    /// The import whose "Already in your library" question is open.
+    pub duplicates: Option<String>,
     pub toasts: Vec<Toast>,
     next_toast: u64,
     pub menu: Option<OpenMenu>,
@@ -484,6 +486,7 @@ impl AppState {
             onboarding: false,
             art_view: None,
             get_info: None,
+            duplicates: None,
             toasts: vec![],
             next_toast: 0,
             menu: None,

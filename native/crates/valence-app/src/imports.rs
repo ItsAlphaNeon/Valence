@@ -96,14 +96,23 @@ pub fn init(cx: &mut App) {
             let r = cx.update(|cx| match ev {
                 QueueEvent::Job(job) => {
                     let job = *job;
+                    // An import that just started waiting on duplicates asks right away.
+                    let asks = crate::views::import::duplicates::review_of(&job).is_some().then(|| job.id.clone());
                     let known = m2.update(cx, |m, cx| match m.jobs.iter_mut().find(|j| j.id == job.id) {
                         Some(j) => {
+                            let was_waiting = j.status == JobStatus::Review;
                             *j = job;
                             cx.notify();
-                            true
+                            Some(was_waiting)
                         }
-                        None => false,
+                        None => None,
                     });
+                    if let Some(id) = asks.filter(|_| known != Some(true))
+                        && state::app_state(cx).read(cx).duplicates.is_none()
+                    {
+                        crate::views::import::duplicates::open(cx, Some(id));
+                    }
+                    let known = known.is_some();
                     if !known {
                         reload(&m2, cx);
                     }

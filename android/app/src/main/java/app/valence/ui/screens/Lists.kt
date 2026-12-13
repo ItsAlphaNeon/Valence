@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +128,8 @@ fun SongList(
     trailing: ((Track) -> String)? = null,
     playlistId: String? = null,
     onReorder: ((List<Track>) -> Unit)? = null,
+    /** A heading to put above a run of songs ("Disc 2"); a new one starts where it changes. */
+    section: ((Track) -> String?)? = null,
 ) {
     val ui = LocalUi.current
     val pal = LocalPalette.current
@@ -140,6 +143,20 @@ fun SongList(
         val seen = HashMap<Long, Int>()
         list.map { t -> val n = (seen[t.id] ?: 0) + 1; seen[t.id] = n; "${t.id}#$n" }
     }
+    // With sections, the rows in order: a song's index, or -(i + 1) for the heading above song i.
+    val rows = remember(list.toList(), section) {
+        section?.let { sec ->
+            var last: String? = null
+            buildList {
+                list.forEachIndexed { i, t ->
+                    val s = sec(t)
+                    if (s != null && s != last) add(-(i + 1))
+                    last = s
+                    add(i)
+                }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         val state = ui.listState(stateKey)
         val reorder = rememberReorderState(state, onEnd = { onReorder?.invoke(local.toList()) }) { from, to ->
@@ -149,7 +166,25 @@ fun SongList(
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 8.dp)) {
             header?.invoke(this)
-            itemsIndexed(list, key = { i, _ -> keys.getOrElse(i) { "x$i" } }, contentType = { _, _ -> "song" }) { i, t ->
+            if (rows != null) {
+                items(rows.size, key = { k -> rows[k].let { r -> if (r < 0) "sec:${-r - 1}" else keys.getOrElse(r) { "x$r" } } },
+                    contentType = { k -> if (rows[k] < 0) "section" else "song" }) { k ->
+                    val r = rows[k]
+                    if (r < 0) SectionHeading(section?.invoke(list[-r - 1]).orEmpty())
+                    else {
+                        val t = list[r]
+                        SongRow(
+                            t,
+                            onClick = { ui.play(list.toList(), r, playLabel) },
+                            onMenu = { ui.menu = MenuTarget.Song(t, list.toList(), playLabel, playlistId) },
+                            playing = t.id == playingId,
+                            line2 = line2(t),
+                            line3 = line3?.invoke(t),
+                            trailingText = trailing?.invoke(t) ?: formatDuration(t.durationMs),
+                        )
+                    }
+                }
+            } else itemsIndexed(list, key = { i, _ -> keys.getOrElse(i) { "x$i" } }, contentType = { _, _ -> "song" }) { i, t ->
                 val dragging = onReorder != null && reorder.dragging == i + headerItems
                 SongRow(
                     t,
@@ -167,8 +202,22 @@ fun SongList(
                 )
             }
         }
-        FastScroller(state) { i -> list.getOrNull(i - headerItems)?.let(label) ?: "" }
+        FastScroller(state) { i ->
+            val k = i - headerItems
+            val r = if (rows == null) k else rows.getOrNull(k)?.let { if (it < 0) -it - 1 else it } ?: k
+            list.getOrNull(r)?.let(label) ?: ""
+        }
     }
+}
+
+/** "Disc 2" above that disc's songs on an album page. */
+@Composable
+private fun SectionHeading(text: String) {
+    val pal = LocalPalette.current
+    Text(
+        text, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = pal.accent,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+    )
 }
 
 /** "Search in this list…" at the bottom of a song page; filters it in place. */
@@ -224,6 +273,7 @@ fun SongListPage(
     playlistId: String? = null,
     countNoun: (Int) -> String = { songs(it) },
     onReorder: ((List<Track>) -> Unit)? = null,
+    section: ((Track) -> String?)? = null,
     empty: @Composable () -> Unit = { EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "No songs") },
     /** Shown under the top bar even while the list is empty or loading (the Favorites switch). */
     top: (@Composable () -> Unit)? = null,
@@ -259,6 +309,7 @@ fun SongListPage(
                     headerItems = extraHeaderCount + 3,
                     line2 = line2, line3 = line3, trailing = trailing, playlistId = playlistId,
                     onReorder = if (filter.isBlank()) onReorder else null,
+                    section = section,
                 )
             }
         }
@@ -280,6 +331,8 @@ fun AlbumPage(id: Long, onBack: () -> Unit) {
     val list = tracks
     val artists = remember(list) { list.orEmpty().map { it.artist }.filter { it.isNotBlank() }.distinct() }
     val shown = remember(list, sort, only) { list?.let { l -> sortTracks(if (only == null) l else l.filter { it.artist == only }, sort) } }
+    // Multi-disc albums are split into discs in their own order, as on the desktop.
+    val discs = remember(list) { list.orEmpty().map { it.discNo ?: 1 }.toSet().size > 1 }
     SongListPage(
         title = a?.title ?: "", onBack = onBack, tracks = shown, playLabel = a?.title ?: "", stateKey = "album:$id",
         menu = a?.let { MenuTarget.AlbumMenu(it) }, sort = sort, onSort = { sort = it },
@@ -295,6 +348,7 @@ fun AlbumPage(id: Long, onBack: () -> Unit) {
         extraHeaderCount = if (artists.isNotEmpty()) 1 else 0,
         line2 = { t -> if (t.isRip) t.ripGame ?: t.artist else t.artist },
         line3 = null,
+        section = if (discs && sort == "default") ({ t -> "Disc ${t.discNo ?: 1}" }) else null,
     )
 }
 

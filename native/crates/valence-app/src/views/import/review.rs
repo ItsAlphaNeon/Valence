@@ -8,7 +8,7 @@ use gpui::{
     Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::input::InputState;
-use valence_import::pipeline::ReviewChoice;
+use valence_import::pipeline::{DuplicateReview, ReviewChoice};
 use valence_import::queue::{JobInfo, JobReview, JobStatus};
 use valence_metadata::{MatchStatus, ReleaseCandidate, ReleaseSearch};
 
@@ -248,8 +248,68 @@ impl ImportView {
         );
     }
 
+    fn duplicates_detail(&self, job: &JobInfo, dups: &DuplicateReview, t: &Theme) -> Vec<AnyElement> {
+        let n = dups.tracks.len();
+        let id = job.id.clone();
+        vec![
+            div()
+                .mb(px(18.))
+                .child(div().text_size(px(22.)).font_weight(gpui::FontWeight::BOLD).child(job.title.clone()))
+                .child(
+                    div()
+                        .mt(px(6.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .text_size(t.fs(13.))
+                        .text_color(t.fg_2)
+                        .child(chip(source_label(&job.source), ChipKind::Plain, t))
+                        .child(format::plural(dups.files as u64, "file"))
+                        .child(chip(format!("{n} already in library"), ChipKind::Warn, t)),
+                )
+                .into_any_element(),
+            panel("Already in your library", t)
+                .child(div().mb(px(12.)).text_color(t.fg_2).child(format!(
+                    "{} in this import {} the library already has. Skip {}, replace the library copies, or keep both — for a clean and an explicit edition, keep both under a version name.",
+                    format::plural(n as u64, "song"),
+                    if n == 1 { "matches one" } else { "match ones" },
+                    if n == 1 { "it" } else { "them" },
+                )))
+                .children(dups.tracks.iter().map(|d| {
+                    div()
+                        .flex()
+                        .gap(px(12.))
+                        .py(px(6.))
+                        .border_t_1()
+                        .border_color(t.sep)
+                        .text_size(t.fs(13.))
+                        .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().child(truncated(d.title.clone())))
+                        .child(
+                            div()
+                                .w(px(240.))
+                                .flex_none()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_color(t.fg_2)
+                                .child(truncated(d.existing_rel_path.clone())),
+                        )
+                }))
+                .child(
+                    div().mt(px(14.)).flex().justify_end().child(
+                        button("imp-dups", "Choose What to Keep…")
+                            .primary()
+                            .on_click(move |_, _, cx| super::duplicates::open(cx, Some(id.clone()))),
+                    ),
+                )
+                .into_any_element(),
+        ]
+    }
+
     fn review_detail(&mut self, job: &JobInfo, review: &JobReview, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let t = theme(cx);
+        if let Some(dups) = &review.data.duplicates {
+            return self.duplicates_detail(job, dups, &t);
+        }
         self.sync_review(job, review, window, cx);
         let files = &review.data.tracks;
         let total: u64 = files.iter().map(|f| f.duration_ms).sum();
@@ -457,7 +517,9 @@ impl ImportView {
                     button("imp-asis", if busy == Some("asis") { "Importing…" } else { "Import As-Is" })
                         .disabled(busy.is_some())
                         .title("Keep the tags already in the files")
-                        .on_click(cx.listener(move |v, _, _, cx| v.resolve(&j2, ReviewChoice { release_id: None, as_is: true }, None, cx))),
+                        .on_click(cx.listener(move |v, _, _, cx| {
+                            v.resolve(&j2, ReviewChoice { release_id: None, as_is: true, ..Default::default() }, None, cx)
+                        })),
                 )
                 .child(
                     button("imp-use", if busy == Some("resolve") { "Importing…" } else { "Use This Release" })
@@ -465,7 +527,12 @@ impl ImportView {
                         .disabled(picked_id.is_none() || busy.is_some())
                         .on_click(cx.listener(move |v, _, _, cx| {
                             if let Some(id) = picked_id.clone() {
-                                v.resolve(&j3, ReviewChoice { release_id: Some(id), as_is: false }, picked_title.clone(), cx);
+                                v.resolve(
+                                    &j3,
+                                    ReviewChoice { release_id: Some(id), as_is: false, ..Default::default() },
+                                    picked_title.clone(),
+                                    cx,
+                                );
                             }
                         })),
                 )
@@ -487,7 +554,7 @@ impl ImportView {
                     "Nothing needs review",
                     Some(
                         div()
-                            .child("When Valence can’t confidently match an import to a MusicBrainz release, it waits here for you to pick the right one.")
+                            .child("When Valence can’t confidently match an import to a MusicBrainz release, or the library already has its songs, it waits here for you to decide.")
                             .into_any_element(),
                     ),
                     &t,
@@ -504,15 +571,18 @@ impl ImportView {
             let on = j.id == cur.id;
             let id = j.id.clone();
             let r = j.review.as_ref();
-            let sub = format!(
-                "{} · {}",
-                format::plural(r.map_or(0, |r| r.data.tracks.len()) as u64, "file"),
-                match r {
-                    Some(r) if r.data.status == MatchStatus::Unmatched => "no match".to_string(),
-                    Some(r) => format!("best {}", pct(r.data.score)),
-                    None => String::new(),
-                }
-            );
+            let sub = match r.and_then(|r| r.data.duplicates.as_ref()) {
+                Some(d) => format!("{} · {} already in library", format::plural(d.files as u64, "file"), d.tracks.len()),
+                None => format!(
+                    "{} · {}",
+                    format::plural(r.map_or(0, |r| r.data.tracks.len()) as u64, "file"),
+                    match r {
+                        Some(r) if r.data.status == MatchStatus::Unmatched => "no match".to_string(),
+                        Some(r) => format!("best {}", pct(r.data.score)),
+                        None => String::new(),
+                    }
+                ),
+            };
             div()
                 .id(SharedString::from(format!("rv-{}", j.id)))
                 .px(px(12.))
