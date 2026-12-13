@@ -80,8 +80,9 @@ jobs:
     name: Publish the Nightly release
     needs: [check, build, native]
     # Publishes even when a platform didn't build (GitHub's Mac runners are sometimes unavailable):
-    # that platform's files carry over from the previous Nightly and the notes say so. The run still
-    # shows as failed, so it doesn't go unnoticed. Nothing is published if nothing built.
+    # that platform is simply missing tonight, and the notes say so. Older builds are never carried
+    # over: a stale file next to new ones gets downloaded by mistake, and the apps' updaters would
+    # see it as current. The run still shows as failed. Nothing is published if nothing built.
     if: ${{ !cancelled() && needs.check.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -102,11 +103,10 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Carry over anything that didn't build
+      - name: List anything that didn't build
         run: |
           mkdir -p dist
           if [ -z "$(ls -A dist)" ]; then echo "::error::Nothing built, so the Nightly stays as it was."; exit 1; fi
-          previous=$(gh release view nightly --json name -q .name 2>/dev/null || true)
           declare -A files=(
             [Windows]='Valence-Setup-*.exe Valence-*.msi'
             [macOS]='Valence-[0-9]*-mac-*.zip'
@@ -116,18 +116,14 @@ jobs:
             [macOS-native]='Valence-Native-*-mac-*.zip'
             [Linux-native]='Valence-Native-*.AppImage'
           )
-          : > "$RUNNER_TEMP/carried.md"
+          : > "$RUNNER_TEMP/missing.md"
           for system in Windows macOS Linux Android Windows-native macOS-native Linux-native; do
             read -ra patterns <<< "${files[$system]}"
             built=no
             for p in "${patterns[@]}"; do compgen -G "dist/$p" > /dev/null && built=yes; done
-            [ $built = yes ] && continue
-            carried=no
-            for p in "${patterns[@]}"; do gh release download nightly -p "$p" -D dist 2>/dev/null && carried=yes; done
-            if [ $carried = yes ]; then
-              echo "- **$system** didn't build tonight; its files are from ${previous:-the previous nightly}." >> "$RUNNER_TEMP/carried.md"
-            else
-              echo "- **$system** didn't build tonight, and there's no earlier nightly to take it from." >> "$RUNNER_TEMP/carried.md"
+            if [ $built = no ]; then
+              echo "::warning::$system didn't build"
+              echo "- **$system** didn't build tonight, so there's no $system download in this Nightly." >> "$RUNNER_TEMP/missing.md"
             fi
           done
           ls -l dist
@@ -138,9 +134,9 @@ jobs:
           {
             echo "The newest build of master, from [\`${SHA:0:7}\`](${{ github.server_url }}/${{ github.repository }}/commit/$SHA) on $(date -u '+%B %-d, %Y'). It's replaced every night there's something new, so it can be rough around the edges."
             echo
-            if [ -s "$RUNNER_TEMP/carried.md" ]; then
-              echo "### Not rebuilt tonight"
-              cat "$RUNNER_TEMP/carried.md"
+            if [ -s "$RUNNER_TEMP/missing.md" ]; then
+              echo "### Missing tonight"
+              cat "$RUNNER_TEMP/missing.md"
               echo
             fi
             if [ -z "$last" ]; then
