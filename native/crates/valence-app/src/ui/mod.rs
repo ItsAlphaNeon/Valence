@@ -537,7 +537,19 @@ impl RenderOnce for Slider {
         };
         let (s1, s2, s3, s4) = (state.clone(), state.clone(), state.clone(), state.clone());
         let (ch1, ch2) = (self.on_change.clone(), self.on_change.clone());
-        let cm2 = self.on_commit.clone();
+        let (cm1, cm2) = (self.on_commit.clone(), self.on_commit.clone());
+        let s7 = state.clone();
+        // Ends the drag once (the slider's own release and the window-wide tracker can both fire).
+        let release = move |s: &gpui::Entity<SliderState>, on_commit: &Option<ValueHandler<f32>>, w: &mut Window, cx: &mut App| {
+            let Some(v) = s.read(cx).drag else { return };
+            s.update(cx, |s, cx| {
+                s.drag = None;
+                cx.notify();
+            });
+            if let Some(f) = on_commit {
+                f(v, w, cx)
+            }
+        };
         div()
             .id(self.id)
             .relative()
@@ -595,6 +607,8 @@ impl RenderOnce for Slider {
                     f(nv, w, cx)
                 }
             })
+            // A quick click can be released before the tracker below is mounted (next frame).
+            .on_mouse_up(MouseButton::Left, move |_, w, cx| release(&s7, &cm1, w, cx))
             .when(dragging, move |d| {
                 let (s5, s6) = (s3.clone(), s3.clone());
                 d.child(mouse_tracker(
@@ -609,23 +623,16 @@ impl RenderOnce for Slider {
                             f(nv, w, cx)
                         }
                     },
-                    move |_, w, cx| {
-                        let Some(v) = s6.read(cx).drag else { return };
-                        s6.update(cx, |s, cx| {
-                            s.drag = None;
-                            cx.notify();
-                        });
-                        if let Some(f) = &cm2 {
-                            f(v, w, cx)
-                        }
-                    },
+                    move |_, w, cx| release(&s6, &cm2, w, cx),
                 ))
             })
     }
 }
 
 /// While mounted, reports every mouse move and the button release anywhere in the window (drags
-/// that leave the element: sliders, scrollbars, resize handles, reordering).
+/// that leave the element: sliders, scrollbars, resize handles, reordering). The release is caught
+/// in the capture phase, so no element under the mouse can swallow it; and a move with the button
+/// already up (a release that was missed) ends the drag too, so it can never stick to the mouse.
 pub fn mouse_tracker(
     on_move: impl Fn(&gpui::MouseMoveEvent, &mut Window, &mut App) + 'static,
     on_up: impl Fn(&gpui::MouseUpEvent, &mut Window, &mut App) + 'static,
@@ -633,14 +640,25 @@ pub fn mouse_tracker(
     gpui::canvas(
         |_, _, _| {},
         move |_, _, window, _| {
+            let on_up = Rc::new(on_up);
+            let done = Rc::new(std::cell::Cell::new(false));
+            let (up2, done2) = (on_up.clone(), done.clone());
             window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, w, cx| {
-                if phase == gpui::DispatchPhase::Bubble {
+                if phase != gpui::DispatchPhase::Bubble || done.get() {
+                    return;
+                }
+                if e.pressed_button == Some(MouseButton::Left) {
                     on_move(e, w, cx)
+                } else {
+                    done.set(true);
+                    let up = gpui::MouseUpEvent { button: MouseButton::Left, position: e.position, modifiers: e.modifiers, click_count: 1 };
+                    on_up(&up, w, cx)
                 }
             });
             window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, w, cx| {
-                if phase == gpui::DispatchPhase::Bubble {
-                    on_up(e, w, cx)
+                if phase == gpui::DispatchPhase::Capture && !done2.get() {
+                    done2.set(true);
+                    up2(e, w, cx)
                 }
             });
         },
