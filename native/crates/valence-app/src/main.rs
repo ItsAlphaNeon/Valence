@@ -145,9 +145,10 @@ fn main() {
         shell::bind_keys(cx);
         views::track_table::bind_keys(cx);
 
+        // Before the window: a restored Settings → About page reads the updater as it's built.
+        updater::init(cx);
         let main = open_main_window(cx, &args);
         tray::init(cx);
-        updater::init(cx);
         platform::watch_instance(instance, cx);
         if let Some(r) = args.route.clone() {
             app_state(cx).update(cx, |s, cx| {
