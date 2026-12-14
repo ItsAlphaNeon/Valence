@@ -248,7 +248,15 @@ impl GetInfo {
             });
 
         let changes_el = res.release.as_ref().map(|_| {
-            let body = div().id("gi-mb-changes").flex().flex_col().gap(px(10.)).max_h(px(300.)).overflow_y_scroll().pr(px(4.));
+            let body = div()
+                .id("gi-mb-changes")
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .max_h(px(300.))
+                .overflow_y_scroll()
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                .pr(px(4.));
             if changes.is_empty() {
                 return body
                     .child(div().text_color(t.fg_2).child("The tags already match this release, so there's nothing to change."))
@@ -333,9 +341,22 @@ impl GetInfo {
                         })),
                 )
                 .when(open, |d| {
-                    d.child(div().id("gi-mb-cands").flex().flex_col().gap(px(2.)).mx(px(-6.)).max_h(px(220.)).overflow_y_scroll().children(
-                        others.iter().map(|c| candidate_row(c, picked.as_deref() == Some(c.release_id.as_str()), file_count, cx, t)),
-                    ))
+                    d.child(
+                        div()
+                            .id("gi-mb-cands")
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .mx(px(-6.))
+                            .max_h(px(220.))
+                            .overflow_y_scroll()
+                            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                            .children(
+                                others
+                                    .iter()
+                                    .map(|c| candidate_row(c, picked.as_deref() == Some(c.release_id.as_str()), file_count, cx, t)),
+                            ),
+                    )
                     .child(
                         div().flex().justify_end().mt(px(8.)).child(
                             button("gi-mb-use", if busy == Some(Busy::Lookup) { "Loading…" } else { "Use this release" })

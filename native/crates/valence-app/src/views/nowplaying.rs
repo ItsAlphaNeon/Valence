@@ -345,7 +345,9 @@ impl Render for NowPlayingView {
                         .on_click(move |_, _, cx| app_state(cx).update(cx, |s, cx| s.set_setting("ui.np.side", v.into(), cx)))
                 },
             )))
-            .child(div().flex_1().min_h_0().child(side_body));
+            // gpui hands a wheel event to every scroll area under the mouse, so without this the
+            // whole page scrolls along with the lyrics or the queue.
+            .child(div().id("np-side-body").flex_1().min_h_0().on_scroll_wheel(|_, _, cx| cx.stop_propagation()).child(side_body));
         let _ = fg3;
         let body = div()
             .flex()
