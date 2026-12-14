@@ -298,18 +298,21 @@ impl GetInfo {
                             .child(cell().text_color(t.fg).child(truncated(show(c.patch.get(k.as_str())))))
                     }))
                     .when(hidden > 0, |d| {
+                        // Wrapped in a row so only the text is clickable, not the panel's width.
                         d.child(
-                            div()
-                                .id(SharedString::from(format!("gi-mb-more-{}", c.id)))
-                                .text_size(px(12.))
-                                .text_color(t.fg_3)
-                                .cursor_pointer()
-                                .hover(|s| s.text_color(t.accent))
-                                .child(format!("and {}", format::plural(hidden as u64, "more field")))
-                                .on_click(cx.listener(|v, _, _, cx| {
-                                    v.mb.expanded = true;
-                                    cx.notify();
-                                })),
+                            div().flex().child(
+                                div()
+                                    .id(SharedString::from(format!("gi-mb-more-{}", c.id)))
+                                    .text_size(px(12.))
+                                    .text_color(t.fg_3)
+                                    .cursor_pointer()
+                                    .hover(|s| s.text_color(t.accent))
+                                    .child(format!("and {}", format::plural(hidden as u64, "more field")))
+                                    .on_click(cx.listener(|v, _, _, cx| {
+                                        v.mb.expanded = true;
+                                        cx.notify();
+                                    })),
+                            ),
                         )
                     })
             }))
@@ -324,21 +327,24 @@ impl GetInfo {
             div()
                 .flex()
                 .flex_col()
+                // Wrapped in a row so only the label is clickable, not the panel's width.
                 .child(
-                    div()
-                        .id("gi-mb-others")
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .mb(px(8.))
-                        .text_color(t.fg_2)
-                        .cursor_pointer()
-                        .child(ic(if open { Icon::ChevronDown } else { Icon::ChevronRight }, 16., t.fg_2))
-                        .child(format!("Other releases ({})", others.len()))
-                        .on_click(cx.listener(move |v, _, _, cx| {
-                            v.mb.others_open = Some(!open);
-                            cx.notify();
-                        })),
+                    div().flex().child(
+                        div()
+                            .id("gi-mb-others")
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .mb(px(8.))
+                            .text_color(t.fg_2)
+                            .cursor_pointer()
+                            .child(ic(if open { Icon::ChevronDown } else { Icon::ChevronRight }, 16., t.fg_2))
+                            .child(format!("Other releases ({})", others.len()))
+                            .on_click(cx.listener(move |v, _, _, cx| {
+                                v.mb.others_open = Some(!open);
+                                cx.notify();
+                            })),
+                    ),
                 )
                 .when(open, |d| {
                     d.child(

@@ -758,18 +758,21 @@ pub fn link(
     hover: Hsla,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .min_w_0()
-        .overflow_hidden()
-        .text_color(color)
-        .cursor_pointer()
-        .hover(move |s| s.underline().text_color(hover))
-        .child(truncated(text))
-        .on_click(move |_, w, cx| {
-            cx.stop_propagation();
-            f(w, cx)
-        })
+    // The wrapper takes whatever width the parent gives it (a column stretches its children);
+    // only the text itself is clickable, so a link under a title doesn't claim the row beside it.
+    div().id(id).flex().min_w_0().overflow_hidden().text_color(color).child(
+        div()
+            .id("link")
+            .min_w_0()
+            .overflow_hidden()
+            .cursor_pointer()
+            .hover(move |s| s.underline().text_color(hover))
+            .child(truncated(text))
+            .on_click(move |_, w, cx| {
+                cx.stop_propagation();
+                f(w, cx)
+            }),
+    )
 }
 
 /// A view-head: title, count line, actions on the right (Musicolet's page header).

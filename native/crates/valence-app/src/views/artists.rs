@@ -426,7 +426,9 @@ impl Render for ArtistDetailView {
         } else {
             "Songs"
         });
+        // A row, so "See more" is only as wide as its text (a plain div would stretch it).
         let see_more = div()
+            .flex()
             .children((tracks.len() > 5).then(|| {
                 div()
                     .id("ar-see-more")
