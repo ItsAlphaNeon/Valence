@@ -34,7 +34,7 @@ export function LyricsView({ big }: { big?: boolean }) {
 
   if (trackId == null) return <Empty icon="lyrics" title="Nothing playing" />
   if (loading) return <div className="center-spin"><Spinner /></div>
-  if (!lyrics) return <Empty icon="lyrics" title="No lyrics">Lyrics are fetched from LRCLIB on import when available.</Empty>
+  if (!lyrics) return <Empty icon="lyrics" title="No lyrics for this song">Valence looks lyrics up on import. You can add them in Get Info.</Empty>
 
   return (
     <div

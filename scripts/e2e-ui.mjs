@@ -297,7 +297,39 @@ try {
     await win.screenshot({ path: join(shots, 'liked-one.png') })
     await go({ view: 'nowplaying' })
     await sleep(700)
+    // Now playing shows each thing once: no right panel, one seek line, one play button, and the
+    // shortcuts switch its side pane. Nothing but the side pane scrolls.
+    const count = (sel) => win.locator(sel).count()
+    const once = { panels: await count('.rightpanel'), seeks: await count('.pb-seek'), plays: await count('.pb-play'), hearts: await count('.app .heart-btn') }
+    check('now playing: no doubled controls', once.panels === 0 && once.seeks === 1 && once.plays === 1 && once.hearts === 1, JSON.stringify(once))
+    await win.keyboard.press('Control+L')
+    await win.waitForSelector('.np-side .lyric-line', { timeout: 5000 })
+    await sleep(500)
     await win.screenshot({ path: join(shots, 'nowplaying.png') })
+    await win.keyboard.press('Control+I')
+    const details = await win.waitForSelector('.np-side .rp-facts', { timeout: 3000 }).then(() => true, () => false)
+    await win.screenshot({ path: join(shots, 'nowplaying-details.png') })
+    await win.keyboard.press('Control+U')
+    const next = await win.waitForSelector('.np-side .q-item', { timeout: 3000 }).then(() => true, () => false)
+    await sleep(300)
+    await win.screenshot({ path: join(shots, 'nowplaying-next.png') })
+    check('now playing: shortcuts switch the side pane', details && next && (await count('.np-side .q-item.current')) === 0, `details=${details} next=${next}`)
+    for (const [w, h] of [[1920, 1080], [1360, 860], [1000, 640]]) {
+      await win.setViewportSize({ width: w, height: h })
+      await sleep(400)
+      const fit = await win.evaluate(() => {
+        const c = document.querySelector('.content')
+        const song = document.querySelector('.np-song').getBoundingClientRect()
+        const box = c.getBoundingClientRect()
+        return { over: c.scrollHeight - c.clientHeight, top: Math.round(song.top - box.top), bottom: Math.round(box.bottom - song.bottom), cover: Math.round(song.width), stacked: getComputedStyle(document.querySelector('.nowplaying')).gridTemplateColumns.split(' ').length === 1 }
+      })
+      await win.screenshot({ path: join(shots, `nowplaying-${w}.png`) })
+      check(`now playing: fits at ${w}x${h}`, fit.stacked || (fit.over <= 0 && fit.top >= 0 && fit.bottom >= 0), JSON.stringify(fit))
+    }
+    await win.setViewportSize({ width: 1360, height: 860 })
+    await go({ view: 'albums' })
+    await sleep(500)
+    check('right panel comes back on other pages', (await count('.rightpanel.open')) === 1)
     await win.keyboard.press('Control+U')
     await sleep(500)
     await win.screenshot({ path: join(shots, 'queue-drawer.png') })

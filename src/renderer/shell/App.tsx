@@ -10,6 +10,7 @@ import { navigate, toast, useUi, type Route } from '../state/ui'
 import { cmd, usePlayer } from '../state/player'
 import { setting, useLib } from '../state/library'
 import { setLiked } from '../state/favorites'
+import { onNowPlaying, showPanel } from '../state/panels'
 import { Icon } from '../components/Icon'
 import { ScrollParent } from '../components/TrackTable'
 import { MenuHost } from '../components/ui'
@@ -170,7 +171,7 @@ function useShortcuts(): void {
         if (ui.palette) return ui.setPalette(false)
         if (ui.shortcuts) return ui.setShortcuts(false)
         if (ui.onboarding) return
-        if (!isTyping(e.target) && ui.drawer) return ui.setDrawer(null)
+        if (!isTyping(e.target) && ui.drawer && !onNowPlaying()) return ui.setDrawer(null)
         return
       }
       if (mod && !e.shiftKey && k === 'k') {
@@ -195,15 +196,15 @@ function useShortcuts(): void {
       }
       if (mod && !e.shiftKey && k === 'l') {
         e.preventDefault()
-        return ui.toggleDrawer('lyrics')
+        return showPanel('lyrics', true)
       }
       if (mod && !e.shiftKey && k === 'u') {
         e.preventDefault()
-        return ui.toggleDrawer('queue')
+        return showPanel('queue', true)
       }
       if (mod && !e.shiftKey && k === 'i') {
         e.preventDefault()
-        return ui.toggleDrawer('info')
+        return showPanel('info', true)
       }
       if (mod && !e.shiftKey && k === 'n') {
         e.preventDefault()
@@ -219,7 +220,7 @@ function useShortcuts(): void {
       }
       if (e.altKey && e.shiftKey && k === 'r') {
         e.preventDefault()
-        return ui.toggleDrawer(ui.drawer ?? 'info')
+        return onNowPlaying() ? undefined : ui.toggleDrawer(ui.drawer ?? 'info')
       }
       if (mod && e.shiftKey && k === 'm') {
         e.preventDefault()
@@ -399,7 +400,7 @@ export function App() {
             {view}
           </div>
         </main>
-        <RightPanel />
+        {route.view !== 'nowplaying' && <RightPanel />}
         <PlayerBar />
       </div>
       <GetInfo />

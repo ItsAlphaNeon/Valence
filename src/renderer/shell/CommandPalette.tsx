@@ -7,6 +7,7 @@ import { invoke } from '../lib/ipc'
 import { cx } from '../lib/format'
 import { albumRoute, navigate, useUi, type Route } from '../state/ui'
 import { useLib } from '../state/library'
+import { showPanel } from '../state/panels'
 import { cmd, playNext, playTracks, setSleepTimer, setStopAfterCurrent, usePlayer } from '../state/player'
 import { setLiked } from '../state/favorites'
 import { Artwork } from '../components/ui'
@@ -76,9 +77,9 @@ function baseCommands(): Cmd[] {
     { id: 'a:sleeptrack', group: 'Playback', label: 'Sleep timer: end of song', icon: 'moon', keywords: 'sleep timer stop', run: () => setSleepTimer({ mode: 'track' }) },
     { id: 'a:sleepoff', group: 'Playback', label: 'Turn off sleep timer', icon: 'moon', keywords: 'sleep timer cancel', run: () => setSleepTimer({ mode: 'off' }) },
     { id: 'a:stopafter', group: 'Playback', label: 'Stop after current song', icon: 'stop', run: () => setStopAfterCurrent(!(st.state?.stopAfterCurrent ?? st.stopAfterCurrent)) },
-    { id: 'p:queue', group: 'View', label: 'Show queue', icon: 'queue', hint: `${MOD}+U`, run: () => ui.setDrawer('queue') },
-    { id: 'p:lyrics', group: 'View', label: 'Show lyrics', icon: 'lyrics', hint: `${MOD}+L`, run: () => ui.setDrawer('lyrics') },
-    { id: 'p:info', group: 'View', label: 'Show now playing info', icon: 'panel', hint: `${MOD}+I`, run: () => ui.setDrawer('info') },
+    { id: 'p:queue', group: 'View', label: 'Show queue', icon: 'queue', hint: `${MOD}+U`, run: () => showPanel('queue') },
+    { id: 'p:lyrics', group: 'View', label: 'Show lyrics', icon: 'lyrics', hint: `${MOD}+L`, run: () => showPanel('lyrics') },
+    { id: 'p:info', group: 'View', label: 'Show now playing info', icon: 'panel', hint: `${MOD}+I`, run: () => showPanel('info') },
     { id: 'p:sidebar', group: 'View', label: ui.sidebarCollapsed ? 'Expand the sidebar' : 'Collapse the sidebar', icon: 'collapse', hint: 'Alt+Shift+L', run: () => ui.setSidebar({ collapsed: !ui.sidebarCollapsed }) },
     { id: 'p:mini', group: 'View', label: 'Mini player', icon: 'mini', hint: `${MOD}+Shift+M`, run: () => window.valence.send('mini:toggle') },
     {

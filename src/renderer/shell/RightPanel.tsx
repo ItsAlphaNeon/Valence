@@ -16,50 +16,21 @@ import { LyricsView } from './LyricsView'
 import { QueueList } from '../components/QueueList'
 import { sleepLabel, sleepMenuItems } from './PlayerBar'
 
-function InfoPanel() {
-  const cur = usePlayer((s) => s.state?.current ?? null)
-  const artHash = usePlayer((s) => s.currentArtHash)
-  const q = usePlayer((s) => s.state?.queue)
+/** Rating, sleep timer and the facts card. `page` is the Now playing page's Details tab, which leaves
+ *  out what the page and its player bar already show (the album and the timer). */
+export function TrackDetails({ facts = true, page }: { facts?: boolean; page?: boolean }) {
   const sleep = usePlayer((s) => s.state?.sleep ?? s.sleep)
   const stopAfter = usePlayer((s) => s.state?.stopAfterCurrent ?? s.stopAfterCurrent)
   const track = useCurrentTrack()
-  const [showFacts] = useSetting('ui.panel.facts', true)
-  if (!cur) return <Empty icon="songs" title="Nothing playing">Play something and it shows up here, with its art, details and what's next.</Empty>
-  const next = q?.upNext[0] ?? q?.context.upcoming[0] ?? q?.continuation?.upcoming[0] ?? null
   const sl = sleepLabel(sleep)
   return (
-    <div className="rp-info">
-      <button
-        className="rp-art"
-        title="View artwork"
-        onClick={() => useUi.getState().openArt({ hash: artHash, albumId: track?.albumId ?? null, url: artHash ? undefined : cur.artUrl, title: cur.album || cur.title, sub: track?.albumArtist || cur.artist })}
-      >
-        <Artwork hash={artHash} url={artHash ? undefined : cur.artUrl} px={640} title={cur.album || cur.title} />
-        <span className="rp-art-zoom">
-          <Icon name="zoomIn" size={18} />
-        </span>
-      </button>
-      <div className="rp-title-row">
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="rp-title ellipsis">
-            <a className="link-muted" onClick={() => track?.albumId != null && navigate(albumRoute(track.albumId, track.hqRip))}>
-              {cur.title}
-            </a>
-          </div>
-          <div className="rp-sub ellipsis">
-            <a className="link-muted" onClick={() => navigate({ view: 'artist', artist: track?.albumArtist || cur.artist })}>
-              {cur.artist}
-            </a>
-          </div>
-        </div>
-        {track && <HeartButton target={{ kind: 'track', id: track.id }} liked={track.liked} size={20} />}
-      </div>
+    <>
       {track && (
         <div className="rp-rating">
           <Stars rating={track.rating} size={14} onRate={(s) => void invoke(LIB.setRating, [track.id], s).catch((e) => toast(errorMessage(e), 'error'))} />
         </div>
       )}
-      {(sl || stopAfter) && (
+      {!page && (sl || stopAfter) && (
         <button
           className="rp-card rp-sleep"
           onClick={(e) => {
@@ -71,11 +42,11 @@ function InfoPanel() {
           <span>{sl ? `Sleep timer · ${sl}` : 'Stopping after this song'}</span>
         </button>
       )}
-      {track && showFacts && (
+      {track && facts && (
         <div className="rp-card">
           <h4>About this track</h4>
           <dl className="rp-facts">
-            {track.album && (
+            {!page && track.album && (
               <>
                 <dt>Album</dt>
                 <dd>
@@ -136,6 +107,46 @@ function InfoPanel() {
           </dl>
         </div>
       )}
+    </>
+  )
+}
+
+function InfoPanel() {
+  const cur = usePlayer((s) => s.state?.current ?? null)
+  const artHash = usePlayer((s) => s.currentArtHash)
+  const q = usePlayer((s) => s.state?.queue)
+  const track = useCurrentTrack()
+  const [showFacts] = useSetting('ui.panel.facts', true)
+  if (!cur) return <Empty icon="songs" title="Nothing playing">Play something and it shows up here, with its art, details and what's next.</Empty>
+  const next = q?.upNext[0] ?? q?.context.upcoming[0] ?? q?.continuation?.upcoming[0] ?? null
+  return (
+    <div className="rp-info">
+      <button
+        className="rp-art"
+        title="View artwork"
+        onClick={() => useUi.getState().openArt({ hash: artHash, albumId: track?.albumId ?? null, url: artHash ? undefined : cur.artUrl, title: cur.album || cur.title, sub: track?.albumArtist || cur.artist })}
+      >
+        <Artwork hash={artHash} url={artHash ? undefined : cur.artUrl} px={640} title={cur.album || cur.title} />
+        <span className="rp-art-zoom">
+          <Icon name="zoomIn" size={18} />
+        </span>
+      </button>
+      <div className="rp-title-row">
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div className="rp-title ellipsis">
+            <a className="link-muted" onClick={() => track?.albumId != null && navigate(albumRoute(track.albumId, track.hqRip))}>
+              {cur.title}
+            </a>
+          </div>
+          <div className="rp-sub ellipsis">
+            <a className="link-muted" onClick={() => navigate({ view: 'artist', artist: track?.albumArtist || cur.artist })}>
+              {cur.artist}
+            </a>
+          </div>
+        </div>
+        {track && <HeartButton target={{ kind: 'track', id: track.id }} liked={track.liked} size={20} />}
+      </div>
+      <TrackDetails facts={showFacts} />
       {next && (
         <div className="rp-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>

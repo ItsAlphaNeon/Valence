@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { LIB, type SearchResult } from '@shared/ipc/library'
 import type { AlbumRow, ArtistRow, RipGameRow, TrackRow } from '@shared/types'
-import { errorMessage, invoke, revealLabel } from '../../lib/ipc'
+import { invoke } from '../../lib/ipc'
 import { cx, duration, plural, quality } from '../../lib/format'
-import { cmd, playQuery, playTracks, usePlayer } from '../../state/player'
-import { useCurrentLyrics, useCurrentTrack } from '../../state/current'
-import { albumRoute, navigate, toast, useUi } from '../../state/ui'
-import { useLib, useLibData, useSetting } from '../../state/library'
+import { playQuery, playTracks, usePlayer } from '../../state/player'
+import { useCurrentTrack } from '../../state/current'
+import { albumRoute, navigate, useUi } from '../../state/ui'
+import { useLibData, useSetting } from '../../state/library'
 import { useHeaderColor } from '../../theme/accent'
 import { useViewHeader } from '../../shell/header'
 import { LyricsView } from '../../shell/LyricsView'
@@ -14,29 +14,33 @@ import { AlbumTile, albumMenu } from '../../components/AlbumGrid'
 import { PlayButton, Shelf, useSourcePlaying } from '../../components/Hero'
 import { TrackTable } from '../../components/TrackTable'
 import { HeartButton } from '../../components/Heart'
-import { Artwork, Button, Empty, IconButton, Segmented, Spinner, showMenu } from '../../components/ui'
+import { Artwork, Button, Empty, Segmented, Spinner } from '../../components/ui'
 import { QueueList } from '../../components/QueueList'
-import { Seek, sleepMenuItems } from '../../shell/PlayerBar'
+import { AutoplayFlag } from '../../shell/PlayerBar'
+import { TrackDetails } from '../../shell/RightPanel'
+import { MOD } from '../../shell/TopBar'
+import { NP_SIDE, type NpSide } from '../../state/panels'
 import { Icon, type IconName } from '../../components/Icon'
 import { ArtistTile, artistMenu } from './Artists'
 import { GameTile, gameSource } from '../rips/RipsView'
 
+const SIDES: Array<{ value: NpSide; label: string; key: string }> = [
+  { value: 'lyrics', label: 'Lyrics', key: 'L' },
+  { value: 'next', label: 'Up next', key: 'U' },
+  { value: 'info', label: 'Details', key: 'I' },
+]
+
 /**
- * The phone's Now playing screen: big cover, the title with artist and album under it, heart / info
- * / add to playlist / options and repeat / shuffle, the seek row and the controls. Lyrics (or what's
- * up next) sit beside it on wide windows. The blurred cover behind it comes from the shell
+ * The cover as big as it fits with the title under it, and one side pane: lyrics, what's up next or
+ * the song's details. The controls and the song's actions are in the player bar, and the right panel
+ * stays closed here, so nothing shows twice. The blurred cover behind it comes from the shell
  * (NowPlayingBackdrop), so it reaches under the player bar too.
  */
 export function NowPlayingView() {
   const cur = usePlayer((s) => s.state?.current)
-  const playing = usePlayer((s) => !!s.state?.playing)
-  const shuffle = usePlayer((s) => !!s.state?.shuffle)
-  const repeat = usePlayer((s) => s.state?.repeat ?? 'off')
   const hash = usePlayer((s) => s.currentArtHash)
   const track = useCurrentTrack()
-  const { lyrics } = useCurrentLyrics()
-  const playlists = useLib((s) => s.playlists)
-  const [side, setSide] = useSetting<'lyrics' | 'next'>('ui.np.side', 'lyrics')
+  const [side, setSide] = useSetting<NpSide>(NP_SIDE, 'lyrics')
   useViewHeader({ color: null, title: cur?.title ?? 'Now playing' })
   if (!cur)
     return (
@@ -47,112 +51,42 @@ export function NowPlayingView() {
       </div>
     )
   const openArt = () => useUi.getState().openArt({ hash, url: hash ? undefined : cur.artUrl, albumId: track?.albumId, title: cur.album || cur.title, sub: cur.artist })
-  const rip = !!track?.hqRip
-  const line2 = rip && track?.ripGame ? track.ripGame : cur.artist
-  const goLine2 = () => (rip && track?.ripGame ? navigate({ view: 'game', game: track.ripGame }) : navigate({ view: 'artist', artist: track?.albumArtist || cur.artist }))
+  const game = track?.hqRip ? track.ripGame : null
+  const goLine2 = () => navigate(game ? { view: 'game', game } : { view: 'artist', artist: track?.albumArtist || cur.artist })
   const goAlbum = () => track?.albumId != null && navigate(albumRoute(track.albumId, track.hqRip))
-  const addTo = (e: React.MouseEvent) => {
-    if (!track) return
-    showMenu(e, [
-      { label: 'New playlist…', icon: 'plus', onClick: () => window.dispatchEvent(new CustomEvent('valence:new-playlist', { detail: [track.id] })) },
-      ...(playlists.some((p) => p.kind !== 'smart') ? [{ separator: true } as const] : []),
-      ...playlists
-        .filter((p) => p.kind !== 'smart')
-        .map((p) => ({
-          label: p.name,
-          icon: 'playlist' as const,
-          onClick: () => void invoke(LIB.addToPlaylist, p.id, [track.id]).then(() => toast(`Added to “${p.name}”`, 'ok'), (err) => toast(errorMessage(err), 'error')),
-        })),
-    ])
-  }
-  const options = (e: React.MouseEvent) =>
-    showMenu(e, [
-      ...(track?.albumId != null ? [{ label: 'Go to album', icon: 'albums' as const, onClick: goAlbum }] : []),
-      { label: rip && track?.ripGame ? 'Go to game' : 'Go to artist', icon: rip ? ('rips' as const) : ('artists' as const), onClick: goLine2 },
-      { label: 'View artwork', icon: 'image', onClick: openArt },
-      ...(track ? [{ label: revealLabel, icon: 'folder' as const, onClick: () => void invoke(LIB.reveal, track.id) }] : []),
-      { separator: true },
-      ...sleepMenuItems(usePlayer.getState().state?.sleep ?? { mode: 'off' }, !!usePlayer.getState().state?.stopAfterCurrent),
-    ])
   return (
-    <div className={cx('nowplaying', side === 'next' && 'side-next')}>
-      <div className="np-player">
+    <div className="nowplaying">
+      <div className="np-song">
         <button className="np-art-btn" title="View artwork" onClick={openArt}>
-          <Artwork hash={hash} url={hash ? undefined : cur.artUrl} px={1000} className={cx('np-art', !playing && 'paused')} title={cur.album} />
+          <Artwork hash={hash} url={hash ? undefined : cur.artUrl} px={1000} className="np-art" title={cur.album} />
         </button>
         <div className="np-title" title={cur.title}>
           {cur.title}
         </div>
-        <a className="np-line" onClick={goLine2}>
-          {line2}
-        </a>
+        <div className="np-line">
+          <a onClick={goLine2}>{game || cur.artist}</a>
+          <AutoplayFlag />
+        </div>
         {cur.album && (
-          <a className="np-line" onClick={goAlbum}>
-            {cur.album}
-          </a>
+          <div className="np-line faint">
+            <a onClick={goAlbum}>{cur.album}</a>
+          </div>
         )}
-        <div className="np-quick">
-          {track && <HeartButton target={{ kind: 'track', id: track.id }} liked={track.liked} size={24} />}
-          <IconButton icon="info" size={24} title="Song info" disabled={!track} onClick={() => track && useUi.getState().openGetInfo([track.id])} />
-          <IconButton icon="playlistAdd" size={24} title="Add to playlists" disabled={!track} onClick={addTo} />
-          <IconButton icon="more" size={24} title="Options for this song" onClick={options} />
-          <span className="grow" />
-          <IconButton
-            icon={repeat === 'one' ? 'repeatOne' : 'repeat'}
-            size={24}
-            active={repeat !== 'off'}
-            title={repeat === 'off' ? 'Repeat: off' : repeat === 'all' ? 'Repeat: queue' : 'Repeat: this song'}
-            onClick={() => cmd({ type: 'cycleRepeat' })}
-          />
-          <IconButton icon="shuffle" size={24} active={shuffle} title={shuffle ? 'Shuffle: on' : 'Shuffle: off'} onClick={() => cmd({ type: 'setShuffle', shuffle: !shuffle })} />
-        </div>
-        <Seek />
-        <div className="np-controls">
-          <NpVolume />
-          <IconButton icon="prev" size={40} title="Previous" onClick={() => cmd({ type: 'prev' })} />
-          <IconButton className="np-play" icon={playing ? 'pause' : 'play'} size={64} title={playing ? 'Pause' : 'Play'} onClick={() => cmd({ type: 'toggle' })} />
-          <IconButton icon="next" size={40} title="Next" onClick={() => cmd({ type: 'next' })} />
-          <IconButton icon="eq" size={22} title="Equalizer" onClick={() => navigate({ view: 'settings', section: 'playback' })} />
-        </div>
       </div>
       <div className="np-side">
-        <div className="pill-row np-side-tabs">
-          <button className={cx('pill', side === 'lyrics' && 'on')} onClick={() => setSide('lyrics')}>
-            Lyrics
-          </button>
-          <button className={cx('pill', side === 'next' && 'on')} onClick={() => setSide('next')}>
-            Up next
-          </button>
+        <div className="pill-row np-side-tabs" role="tablist">
+          {SIDES.map((s) => (
+            <button key={s.value} role="tab" aria-selected={side === s.value} title={`${s.label} (${MOD}+${s.key})`} className={cx('pill', side === s.value && 'on')} onClick={() => setSide(s.value)}>
+              {s.label}
+            </button>
+          ))}
         </div>
-        <div className="np-side-body lyrics-scroll">
-          {side === 'next' ? (
-            <QueueList />
-          ) : lyrics ? (
-            <LyricsView big />
-          ) : (
-            <Empty icon="lyrics" title="No lyrics for this song">
-              Valence looks lyrics up on import. You can add them in Get Info.
-            </Empty>
-          )}
+        {/* Keyed so each tab starts at its own top instead of the last one's scroll position. */}
+        <div key={side} className={cx('np-side-body lyrics-scroll', side === 'lyrics' && 'fade')}>
+          {side === 'next' ? <QueueList upcoming /> : side === 'info' ? <TrackDetails page /> : <LyricsView big />}
         </div>
       </div>
     </div>
-  )
-}
-
-/** Volume on the player screen: the speaker mutes; scroll on it to change the volume. */
-function NpVolume() {
-  const volume = usePlayer((s) => s.state?.volume ?? 1)
-  const muted = usePlayer((s) => !!s.state?.muted)
-  return (
-    <span onWheel={(e) => cmd({ type: 'setVolume', volume: Math.min(1, Math.max(0, volume - Math.sign(e.deltaY) * 0.05)) })}>
-      <IconButton
-        icon={muted || volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume'}
-        size={22}
-        title={`${muted ? 'Unmute' : 'Mute'} · volume ${Math.round(volume * 100)}% (scroll to change)`}
-        onClick={() => cmd({ type: 'setMuted', muted: !muted })}
-      />
-    </span>
   )
 }
 

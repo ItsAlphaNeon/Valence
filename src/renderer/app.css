@@ -2056,6 +2056,15 @@ input[type='range'] {
   height: 56px;
   border-radius: 2px;
 }
+.pb-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pb-actions .icon-btn {
+  width: 40px;
+  height: 40px;
+}
 .pb-meta {
   min-width: 0;
   display: flex;
@@ -2522,10 +2531,6 @@ input[type='range'] {
 .app.np .playerbar {
   border-top-color: rgb(255 255 255 / 0.14);
 }
-.app.np .rightpanel.open {
-  background: rgb(0 0 0 / 0.3);
-  border-left-color: rgb(255 255 255 / 0.08);
-}
 .app.np .main-head.scrolled {
   background: rgb(0 0 0 / 0.3);
   backdrop-filter: blur(20px);
@@ -2533,8 +2538,7 @@ input[type='range'] {
 }
 /* Over the darkened cover the text is light, whatever the palette. */
 .app.np .main,
-.app.np .playerbar,
-.app.np .rightpanel {
+.app.np .playerbar {
   --fg: #fff;
   --fg-2: rgb(255 255 255 / 0.78);
   --fg-3: rgb(255 255 255 / 0.55);
@@ -2545,28 +2549,33 @@ input[type='range'] {
   --scrollbar: rgb(255 255 255 / 0.25);
   color: var(--fg);
 }
-.nowplaying {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(320px, 500px) minmax(0, 1fr);
-  gap: 56px;
-  align-items: start;
-  padding: calc(var(--sticky-top) - 20px) 40px 24px;
-  min-height: 100%;
+/* The page fills the main area exactly and only the side pane scrolls; sizes follow the main area
+   (cq units), so the cover adapts to the sidebar's width too. */
+.app.np .content {
+  container-type: size;
+  padding-bottom: 0;
 }
-.np-player {
-  position: sticky;
-  top: calc(var(--sticky-top) - 12px);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  text-align: center;
+.nowplaying {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(32px, 5cqw, 80px);
+  height: 100cqh;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 32px clamp(24px, 4cqw, 56px) 20px;
+}
+.np-song {
+  /* What the cover leaves for the title, artist, album and the page's padding. */
+  --np-text: 188px;
+  --np-cover: min(100%, max(200px, 100cqh - var(--np-text)));
+  align-self: center;
   min-width: 0;
+  text-align: center;
 }
 .np-art-btn {
-  align-self: center;
-  width: min(100%, calc(100vh - var(--topbar-h) - 80px - 350px));
-  min-width: 200px;
+  display: block;
+  width: var(--np-cover);
+  margin: 0 auto;
   padding: 0;
   border: 0;
   background: none;
@@ -2576,12 +2585,13 @@ input[type='range'] {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.35);
 }
 .np-title {
-  margin-top: 18px;
+  margin-top: 22px;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
@@ -2589,102 +2599,61 @@ input[type='range'] {
   text-overflow: ellipsis;
 }
 .np-line {
-  display: block;
   margin-top: 4px;
   font-size: 17px;
+  line-height: 1.4;
   color: var(--fg-2);
-  cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.np-line:hover {
+.np-line.faint {
+  font-size: 15px;
+  color: var(--fg-3);
+}
+.np-line a {
+  cursor: pointer;
+}
+.np-line a:hover {
   color: var(--fg);
   text-decoration: underline;
 }
-/* The buttons are wider than their glyphs; pull the outer ones out by the difference so the first
-   and last glyphs of each row line up with the seek times. */
-.np-quick {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 16px -10px 0;
-}
-.np-quick .icon-btn {
-  width: 44px;
-  height: 44px;
-  color: var(--fg-2);
-}
-.np-quick .icon-btn.active,
-.np-quick .heart-btn.active {
-  color: var(--fg);
-}
-.np-player .pb-seek {
-  max-width: none;
-  margin-top: 6px;
-  font-size: 14px;
-  color: var(--fg);
-}
-/* The times hug the column's edges, in line with the buttons above and below. */
-.np-player .pb-seek > span:first-child {
-  text-align: left;
-}
-.np-player .pb-seek > span:last-child {
-  text-align: right;
-}
-.np-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 6px -19px 0;
-}
-.np-controls .icon-btn {
-  width: 60px;
-  height: 60px;
-  color: var(--fg);
-}
-.np-controls .icon-btn.np-play {
-  width: 92px;
-  height: 92px;
-}
-.np-controls > span:first-child .icon-btn,
-.np-controls > .icon-btn:last-child {
-  color: var(--fg-2);
-}
 .np-side {
-  position: sticky;
-  top: calc(var(--sticky-top) - 12px);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: calc(100vh - var(--topbar-h) - 80px - var(--sticky-top) - 12px);
+  min-height: 0;
 }
 .np-side-tabs {
-  margin: 0 0 10px;
+  flex: none;
+  margin: 0 0 12px;
 }
+/* Positioned: LyricsView measures its lines from here to centre the current one. */
 .np-side-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-right: 8px;
+}
+.np-side-body.fade {
   mask-image: linear-gradient(transparent, #000 6%, #000 88%, transparent);
 }
-.nowplaying.side-next .np-side-body {
-  mask-image: none;
+.np-side-body > .rp-rating {
+  margin-top: 4px;
 }
-@media (max-width: 1100px) {
+.np-side-body > .q-list > .q-section:first-child {
+  margin-top: 4px;
+}
+/* Too narrow for two columns: the side pane goes under the song and the page scrolls. */
+@container (max-width: 760px) {
   .nowplaying {
-    grid-template-columns: 1fr;
-    gap: 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 70cqh;
+    height: auto;
   }
-  .np-player {
-    position: static;
-    width: 100%;
-    max-width: 520px;
-    justify-self: center;
-  }
-  .np-side {
-    position: static;
-    height: 60vh;
+  .np-song {
+    --np-cover: min(100%, 420px, max(200px, 100cqh - var(--np-text)));
   }
 }
 

@@ -120,7 +120,8 @@ function QueueItem({
   )
 }
 
-export function QueueList({ page }: { page?: boolean }) {
+/** `upcoming` leaves out the current song, for the Now playing page, which already shows it. */
+export function QueueList({ page, upcoming }: { page?: boolean; upcoming?: boolean }) {
   const state = usePlayer((s) => s.state)
   const upDrag = useDrag((from, to) => cmd({ type: 'moveUpNext', from, to }))
   const ctxDrag = useDrag((from, to) => cmd({ type: 'moveUpcoming', from, to }))
@@ -132,7 +133,7 @@ export function QueueList({ page }: { page?: boolean }) {
   const total = [state.current, ...q.upNext, ...q.context.upcoming].filter(Boolean).length
   return (
     <div className={cx('q-list', page && 'page')}>
-      {state.current && (
+      {state.current && !upcoming && (
         <>
           <div className="q-section">Now playing</div>
           <QueueItem item={state.current} current page={page} />
@@ -191,6 +192,11 @@ export function QueueList({ page }: { page?: boolean }) {
       {!state.current && !q.upNext.length && !q.context.upcoming.length && (
         <Empty icon="queue" title="Your queue is empty">
           Play an album, a playlist or a song. Right-click a song for Play Next and Add to Queue.
+        </Empty>
+      )}
+      {upcoming && state.current && !q.upNext.length && !q.context.upcoming.length && !cont?.upcoming.length && (
+        <Empty icon="queue" title="Nothing up next">
+          Right-click a song for Play Next and Add to Queue.
         </Empty>
       )}
       {!page && total > 1 && (

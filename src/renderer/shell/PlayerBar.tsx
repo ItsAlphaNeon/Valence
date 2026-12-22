@@ -1,6 +1,7 @@
 // Player bar along the bottom, in the phone's style: now playing (cover, title, heart) | shuffle,
 // previous, a plain play button, next, repeat and the seek line | sleep timer, panels, mini player,
-// volume. On the Now playing page it turns see-through over the blurred cover.
+// volume. On the Now playing page it turns see-through over the blurred cover and drops what the page
+// already has: the cover and title give way to the song's actions, and the panel buttons go.
 
 import { useEffect, useState } from 'react'
 import { cx, duration } from '../lib/format'
@@ -11,6 +12,7 @@ import { albumRoute, navigate, useUi, type Panel } from '../state/ui'
 import { Artwork, IconButton, Slider, showMenu, type MenuItem } from '../components/ui'
 import { HeartButton } from '../components/Heart'
 import { Icon } from '../components/Icon'
+import { SongActions } from './SongActions'
 import { MOD } from './TopBar'
 
 export function Seek() {
@@ -123,6 +125,17 @@ function PanelButton({ panel, icon, title }: { panel: Panel; icon: 'lyrics' | 'q
   return <IconButton icon={icon} size={22} title={title} active={drawer === panel} onClick={() => useUi.getState().toggleDrawer(panel)} />
 }
 
+/** Marks a song Autoplay picked. */
+export function AutoplayFlag() {
+  const autoplay = usePlayer((s) => s.state?.queue.context.source?.kind === 'autoplay')
+  if (!autoplay) return null
+  return (
+    <span className="pb-flag" title="Autoplay picked this from similar music in your library">
+      <Icon name="sparkle" size={11} /> Autoplay
+    </span>
+  )
+}
+
 export function PlayerBar() {
   const state = usePlayer((s) => s.state)
   const artHash = usePlayer((s) => s.currentArtHash)
@@ -131,17 +144,19 @@ export function PlayerBar() {
   const cur = state?.current
   const playing = !!state?.playing
   const repeat = state?.repeat ?? 'off'
-  const autoplay = state?.queue.context.source?.kind === 'autoplay'
-  const openNowPlaying = () => (route.view === 'nowplaying' ? useUi.getState().goBack() : navigate({ view: 'nowplaying' }))
+  const onPage = route.view === 'nowplaying'
+  const openNowPlaying = () => navigate({ view: 'nowplaying' })
   return (
     <footer className="playerbar">
       <div className="pb-now">
-        {cur ? (
+        {cur && onPage ? (
+          <SongActions />
+        ) : cur ? (
           <>
-            <button className="pb-art" title={route.view === 'nowplaying' ? 'Close Now Playing' : 'Now Playing'} onClick={openNowPlaying}>
+            <button className="pb-art" title="Now playing" onClick={openNowPlaying}>
               <Artwork hash={artHash} url={artHash ? undefined : cur.artUrl} px={128} title={cur.album || cur.title} />
               <span className="pb-art-hover">
-                <Icon name={route.view === 'nowplaying' ? 'chevronDown' : 'playCircle'} size={22} />
+                <Icon name="playCircle" size={22} />
               </span>
             </button>
             <div className="pb-meta">
@@ -154,11 +169,7 @@ export function PlayerBar() {
                 <a className="link-muted" onClick={() => navigate({ view: 'artist', artist: track?.albumArtist || cur.artist })}>
                   {cur.artist}
                 </a>
-                {autoplay && (
-                  <span className="pb-flag" title="Autoplay picked this from similar music in your library">
-                    <Icon name="sparkle" size={11} /> Autoplay
-                  </span>
-                )}
+                <AutoplayFlag />
               </span>
             </div>
             {track && <HeartButton className="pb-heart" target={{ kind: 'track', id: track.id }} liked={track.liked} size={18} />}
@@ -187,12 +198,13 @@ export function PlayerBar() {
       <div className="pb-right">
         {state?.buffering && <span className="spinner" style={{ width: 14, height: 14, marginRight: 4 }} />}
         <SleepButton />
-        <span className="pb-hide-narrow">
-          <IconButton icon="playCircle" size={22} title="Now playing" active={route.view === 'nowplaying'} onClick={openNowPlaying} />
-        </span>
-        <PanelButton panel="lyrics" icon="lyrics" title={`Lyrics (${MOD}+L)`} />
-        <PanelButton panel="queue" icon="queue" title={`Queue (${MOD}+U)`} />
-        <PanelButton panel="info" icon="panel" title={`Now playing info (${MOD}+I)`} />
+        {!onPage && (
+          <>
+            <PanelButton panel="lyrics" icon="lyrics" title={`Lyrics (${MOD}+L)`} />
+            <PanelButton panel="queue" icon="queue" title={`Queue (${MOD}+U)`} />
+            <PanelButton panel="info" icon="panel" title={`Now playing info (${MOD}+I)`} />
+          </>
+        )}
         <span className="pb-hide-narrow">
           <IconButton icon="mini" size={22} title="Mini player" onClick={() => window.valence.send('mini:toggle')} />
         </span>
