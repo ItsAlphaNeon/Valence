@@ -154,6 +154,7 @@ class Playback(private val app: ValenceApp) {
                 val newId = mediaItem?.mediaId?.toLongOrNull()
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || listens.activeTrackId != newId) listens.end(endReason)
                 val finished = previousId
+                wake()
                 refreshCurrent()
                 previousId = _current.value?.id
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -208,7 +209,16 @@ class Playback(private val app: ValenceApp) {
             override fun onPlayerError(error: PlaybackException) {
                 val t = _current.value
                 Log.w(TAG, "Playback error on ${t?.relPath}: ${error.errorCodeName}", error)
+                if (!player.playWhenReady && error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && player.currentPosition > 0) {
+                    // The file is shorter than where it left off (cut short, or replaced): back to its start, still
+                    // paused. Trying the same spot again would play silence.
+                    player.seekTo(0)
+                    player.prepare()
+                    return
+                }
                 _error.value = "Can't play ${t?.title ?: "this song"} (${error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' ')})"
+                // Paused (the app was just opened, say): stay on it. Play tries it again, and skips it then.
+                if (!player.playWhenReady) return
                 if (casting && ++castFailures >= MAX_CAST_FAILURES) {
                     // Every song failing means the TV can't reach the phone: going on would only run through the queue.
                     _error.value = "The TV can't play these songs. It may not be able to reach this phone on the network."
@@ -576,7 +586,13 @@ class Playback(private val app: ValenceApp) {
         if (index !in 0 until player.mediaItemCount) return
         ensureService()
         player.seekTo(index, 0)
+        wake()
         player.play()
+    }
+
+    /** A song that can't be played stops the player; another one only loads once it's prepared again. */
+    private fun wake() {
+        if (player.playerError != null && player.mediaItemCount > 0) player.prepare()
     }
 
     fun move(from: Int, to: Int) {
