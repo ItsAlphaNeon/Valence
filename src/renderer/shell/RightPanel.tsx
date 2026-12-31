@@ -177,6 +177,7 @@ const TABS: Array<{ value: Panel; label: string }> = [
 
 export function RightPanel() {
   const drawer = useUi((s) => s.drawer)
+  const trackId = usePlayer((s) => s.currentTrackId)
   const [last, setLast] = useState<Panel>('info')
   const tab = drawer ?? last
   if (drawer && drawer !== last) setLast(drawer)
@@ -191,6 +192,7 @@ export function RightPanel() {
               </button>
             ))}
           </div>
+          {tab === 'lyrics' && trackId != null && <IconButton icon="edit" size={16} title="Edit lyrics" onClick={() => useUi.getState().editLyrics(trackId)} />}
           <IconButton icon="close" size={16} title="Close" onClick={() => useUi.getState().setDrawer(null)} />
         </div>
         <div className={cx('rp-body', 'lyrics-scroll', tab === 'lyrics' && 'rp-lyrics')}>{tab === 'queue' ? <QueueList /> : tab === 'lyrics' ? <LyricsView /> : <InfoPanel />}</div>

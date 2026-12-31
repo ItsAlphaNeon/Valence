@@ -21,6 +21,8 @@ class TagWriterTest {
         "desktop.flac", "desktop.ogg", "desktop.opus", "desktop_aac.m4a", "desktop_alac.m4a",
     )
 
+    private val LRC = "[00:01.25]Première ligne\n[00:02.50]日本語 🎵\n\n[01:03.00]last"
+
     private fun copy(name: String): File = TagReaderTest.fixture(name).copyTo(File(tmp.root, name), overwrite = true)
 
     private val full = TagEdit(
@@ -36,15 +38,16 @@ class TagWriterTest {
             TagField.TRACK_TOTAL to "12",
             TagField.DISC_NO to "1",
             TagField.DISC_TOTAL to "2",
+            TagField.LYRICS to LRC,
         ),
     )
 
     /** Everything the editor doesn't touch, for before/after comparisons. */
     private fun untouched(t: TrackTags) = t.copy(
         title = null, artist = null, artists = emptyList(), album = null, albumArtist = null, genre = null, composer = null,
-        date = null, trackNo = null, trackTotal = null, discNo = null, discTotal = null,
+        date = null, trackNo = null, trackTotal = null, discNo = null, discTotal = null, lyrics = null,
         custom = t.custom.filterKeys { k ->
-            k !in setOf("TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "ALBUM ARTIST", "GENRE", "COMPOSER", "DATE", "TRACKNUMBER", "TRACKTOTAL", "TOTALTRACKS", "DISCNUMBER", "DISCTOTAL", "TOTALDISCS")
+            k !in setOf("TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "ALBUM ARTIST", "GENRE", "COMPOSER", "DATE", "TRACKNUMBER", "TRACKTOTAL", "TOTALTRACKS", "DISCNUMBER", "DISCTOTAL", "TOTALDISCS", "LYRICS", "UNSYNCEDLYRICS")
         },
     )
 
@@ -70,6 +73,7 @@ class TagWriterTest {
             assertEquals(name, 12, t.trackTotal)
             assertEquals(name, 1, t.discNo)
             assertEquals(name, 2, t.discTotal)
+            assertEquals(name, LRC, t.lyrics)
             assertEquals(name, untouched(before.tags), untouched(t))
             assertEquals(name, before.info.copy(bitrate = 0), after.info.copy(bitrate = 0))
             assertEquals(name, before.picture != null, after.picture != null)
@@ -85,6 +89,23 @@ class TagWriterTest {
             assertNull(name, t2.trackTotal)
             assertEquals(name, "1999", t2.date)
             assertEquals(name, "Merged Album", t2.album)
+        }
+    }
+
+    @Test
+    fun lyricsAreReplacedAndRemovedOnTheirOwn() {
+        val long = (1..400).joinToString("\n") { "[0${it / 100}:${10 + it % 50}.25]A line of the song, number $it" }
+        for (name in editable) {
+            var src = copy(name)
+            val before = TagReader.read(src).tags
+            for ((i, text) in listOf(LRC, "plain words\n\nsecond part", long, null).withIndex()) {
+                val dst = File(tmp.root, "$i-$name")
+                TagWriter.writeVerified(src, dst, TagEdit(mapOf(TagField.LYRICS to text)))
+                val t = TagReader.read(dst).tags
+                assertEquals(name, text, t.lyrics)
+                assertEquals(name, untouched(before).copy(title = before.title, album = before.album), untouched(t).copy(title = t.title, album = t.album))
+                src = dst
+            }
         }
     }
 

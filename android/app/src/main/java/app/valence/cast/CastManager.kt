@@ -433,12 +433,15 @@ class CastManager(private val app: ValenceApp) {
 
     private fun sendSettings() = send(CastMessages.settings(prefs.castLyrics.value))
 
-    private fun sendLyrics() {
+    /** Song [id] has new lyrics in its file: if it's on the TV, show those. */
+    fun lyricsEdited(id: Long) { if (lastTrack?.id == id) sendLyrics(edited = true) }
+
+    private fun sendLyrics(edited: Boolean = false) {
         lyricsJob?.cancel()
         val t = lastTrack ?: return
         if (attached?.session == null || usesStockScreen || !prefs.castLyrics.value) return
         lyricsJob = scope.launch {
-            val text = if (t.lyricsKind == 0) null else withContext(Dispatchers.IO) {
+            val text = if (t.lyricsKind == 0 && !edited) null else withContext(Dispatchers.IO) {
                 runCatching { TagReader.read(app.library.fileOf(t)).tags.lyrics }.getOrNull()
             }
             CastMessages.lyrics(t.id, text).forEach(::send)

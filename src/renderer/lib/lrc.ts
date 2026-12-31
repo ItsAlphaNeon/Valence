@@ -26,6 +26,7 @@ export function parseLyrics(text: string | null | undefined): Lyrics | null {
   let offset = 0
   const timed: LyricLine[] = []
   let stampedLines = 0
+  let bareLines = 0
   for (const line of raw) {
     const meta = META.exec(line.trim())
     if (meta) {
@@ -40,7 +41,10 @@ export function parseLyrics(text: string | null | undefined): Lyrics | null {
       stamps.push(ms(m[1], m[2], m[3]))
       end = STAMP.lastIndex
     }
-    if (!stamps.length) continue
+    if (!stamps.length) {
+      if (line.trim()) bareLines++
+      continue
+    }
     stampedLines++
     const body = line
       .slice(end)
@@ -48,13 +52,14 @@ export function parseLyrics(text: string | null | undefined): Lyrics | null {
       .trim()
     for (const t of stamps) timed.push({ t: Math.max(0, t - offset), text: body })
   }
-  if (stampedLines >= 2) {
+  // One stamped line is only lyrics in sync when there's nothing else (a single-line song).
+  if (stampedLines >= 2 || (stampedLines && !bareLines)) {
     timed.sort((a, b) => a.t! - b.t!)
     // Drop leading empty cues so the first visible line isn't a blank.
     while (timed.length && !timed[0].text) timed.shift()
-    return { synced: true, lines: timed }
+    return timed.length ? { synced: true, lines: timed } : null
   }
-  const lines = raw.map((l) => ({ t: null, text: l.trim() }))
+  const lines = raw.map((l) => ({ t: null, text: l.replace(/^(\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/, '').trim() }))
   while (lines.length && !lines[lines.length - 1].text) lines.pop()
   return { synced: false, lines }
 }

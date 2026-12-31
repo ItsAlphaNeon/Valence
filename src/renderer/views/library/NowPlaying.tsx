@@ -14,7 +14,7 @@ import { AlbumTile, albumMenu } from '../../components/AlbumGrid'
 import { PlayButton, Shelf, useSourcePlaying } from '../../components/Hero'
 import { TrackTable } from '../../components/TrackTable'
 import { HeartButton } from '../../components/Heart'
-import { Artwork, Button, Empty, Segmented, Spinner } from '../../components/ui'
+import { Artwork, Button, Empty, IconButton, Segmented, Spinner } from '../../components/ui'
 import { QueueList } from '../../components/QueueList'
 import { AutoplayFlag } from '../../shell/PlayerBar'
 import { TrackDetails } from '../../shell/RightPanel'
@@ -80,6 +80,7 @@ export function NowPlayingView() {
               {s.label}
             </button>
           ))}
+          {side === 'lyrics' && track && <IconButton icon="edit" title="Edit lyrics" onClick={() => useUi.getState().editLyrics(track.id)} />}
         </div>
         {/* Keyed so each tab starts at its own top instead of the last one's scroll position. */}
         <div key={side} className={cx('np-side-body lyrics-scroll', side === 'lyrics' && 'fade')}>

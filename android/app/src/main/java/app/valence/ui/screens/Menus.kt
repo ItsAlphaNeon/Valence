@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -106,6 +107,7 @@ private fun SongMenu(m: MenuTarget.Song, close: () -> Unit) {
     }
     DialogItem(Icons.Rounded.Info, "Song info", { ui.info = t; close() })
     EditTagsItem(listOf(t), close)
+    DialogItem(Icons.Rounded.Lyrics, "Edit lyrics", { close(); ui.editLyrics(t) })
     DialogSeparator()
     // A song in the playing queue (Queues page or Now playing) can move up or go; one in another
     // queue can go too, and otherwise gets the usual play options.

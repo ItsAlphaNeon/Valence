@@ -79,6 +79,8 @@ interface UiState {
   /** Right panel tab; null = closed. */
   drawer: Panel | null
   getInfo: number[] | null
+  /** Song open in the lyrics editor. */
+  lyricsEditor: number | null
   toasts: Toast[]
   sidebarCollapsed: boolean
   sidebarW: number
@@ -103,6 +105,7 @@ interface UiState {
   setShortcuts(open: boolean): void
   setOnboarding(open: boolean): void
   openGetInfo(ids: number[] | null): void
+  editLyrics(trackId: number | null): void
   /** Opens a job's question popup, or lines it up behind the open one. */
   askDuplicates(jobId: string): void
   closeDuplicates(jobId: string): void
@@ -160,6 +163,7 @@ export const useUi = create<UiState>((set, get) => ({
   fwd: [],
   drawer: layout.drawer ?? null,
   getInfo: null,
+  lyricsEditor: null,
   toasts: [],
   sidebarCollapsed: !!layout.collapsed,
   sidebarW: Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, layout.sidebarW || 260)),
@@ -220,6 +224,7 @@ export const useUi = create<UiState>((set, get) => ({
   setShortcuts: (open) => set({ shortcuts: open }),
   setOnboarding: (open) => set({ onboarding: open }),
   openGetInfo: (ids) => set({ getInfo: ids && ids.length ? ids : null }),
+  editLyrics: (id) => set({ lyricsEditor: id }),
   askDuplicates: (id) => set((s) => (s.duplicates.includes(id) ? s : { duplicates: [...s.duplicates, id] })),
   closeDuplicates: (id) => set((s) => ({ duplicates: s.duplicates.filter((x) => x !== id) })),
   toast(text, kind = 'info', action) {

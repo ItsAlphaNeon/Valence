@@ -288,7 +288,24 @@ function GetInfoModal({ ids, onClose }: { ids: number[]; onClose: () => void }) 
           />
           {tab === 'details' && <div className="form-grid">{DETAILS.map(renderField)}</div>}
           {tab === 'sorting' && <div className="form-grid">{SORTING.map(renderField)}</div>}
-          {tab === 'lyrics' && <div className="form-grid">{LYRICS.map(renderField)}</div>}
+          {tab === 'lyrics' && (
+            <div className="form-grid">
+              {LYRICS.map(renderField)}
+              <div style={{ gridColumn: '1 / -1' }}>
+                <Button
+                  icon="timer"
+                  disabled={dirty}
+                  title={dirty ? 'Save or cancel your changes here first' : undefined}
+                  onClick={() => {
+                    onClose()
+                    useUi.getState().editLyrics(ids[0])
+                  }}
+                >
+                  Time Lyrics to the Song…
+                </Button>
+              </div>
+            </div>
+          )}
           {tab === 'file' && first && <FileInfo row={first} tags={tags[0]} />}
           {tab === 'musicbrainz' && <MusicBrainzLookup ids={ids} tagsById={new Map(rows.slice(0, tags.length).map((r, i) => [r.id, tags[i]]))} onApplied={onClose} />}
         </>

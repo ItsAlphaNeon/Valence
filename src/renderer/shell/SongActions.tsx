@@ -40,6 +40,7 @@ export function SongActions() {
         icon: 'image',
         onClick: () => useUi.getState().openArt({ hash, url: hash ? undefined : cur.artUrl, albumId: track?.albumId, title: cur.album || cur.title, sub: cur.artist }),
       },
+      ...(track ? [{ label: 'Edit lyrics', icon: 'lyrics' as const, onClick: () => useUi.getState().editLyrics(track.id) }] : []),
       ...(track ? [{ label: revealLabel, icon: 'folder' as const, onClick: () => void invoke(LIB.reveal, track.id) }] : []),
       { separator: true },
       { label: 'Equalizer', icon: 'eq', onClick: () => navigate({ view: 'settings', section: 'playback' }) },

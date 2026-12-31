@@ -74,6 +74,7 @@ import app.valence.ui.screens.SleepDialog
 import app.valence.ui.screens.SongInfoDialog
 import app.valence.ui.screens.SpeedDialog
 import app.valence.ui.screens.TabPage
+import app.valence.ui.screens.LyricsEditorScreen
 import app.valence.ui.screens.TagEditorScreen
 import app.valence.ui.theme.LocalPalette
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +170,7 @@ private fun Shell(ui: UiActions, tabs: List<Tab>, pager: PagerState) {
                 Overlay.Settings -> SettingsScreen()
                 Overlay.Equalizer -> EqualizerScreen()
                 Overlay.TagEditor -> TagEditorScreen()
+                Overlay.LyricsEditor -> LyricsEditorScreen()
             }
         }
         MenuHost()

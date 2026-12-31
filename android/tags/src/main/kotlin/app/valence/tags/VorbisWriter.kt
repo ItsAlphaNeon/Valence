@@ -60,6 +60,7 @@ internal class VorbisCommentBlock(val vendor: ByteArray, val entries: MutableLis
             TagField.DATE -> setOf("DATE")
             TagField.TRACK_NO, TagField.TRACK_TOTAL -> setOf("TRACKNUMBER", "TRACKTOTAL", "TOTALTRACKS")
             TagField.DISC_NO, TagField.DISC_TOTAL -> setOf("DISCNUMBER", "DISCTOTAL", "TOTALDISCS")
+            TagField.LYRICS -> linkedSetOf("LYRICS", "UNSYNCEDLYRICS")
         }
 
         /** Parses a comment list at [off]; returns it and where it ends. */

@@ -62,6 +62,7 @@ function QueueItem({
       ...(onPlay ? [{ label: 'Play now', icon: 'play' as const, onClick: onPlay }] : []),
       ...(onRemove ? [{ label: 'Remove from queue', icon: 'close' as const, onClick: onRemove }] : []),
       ...(trackIdOf(item) != null ? [{ label: 'Get Info', icon: 'info' as const, onClick: () => useUi.getState().openGetInfo([trackIdOf(item)!]) }] : []),
+      ...(trackIdOf(item) != null ? [{ label: 'Edit lyrics', icon: 'lyrics' as const, onClick: () => useUi.getState().editLyrics(trackIdOf(item)!) }] : []),
     ])
   return (
     <div

@@ -25,7 +25,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
- * The only code that changes audio files, and only when someone presses Save in the tag editor.
+ * The only code that changes audio files, and only when someone saves in the tag or lyrics editor.
  * Each file is written to `<name>.valence-tmp` beside it, checked (same audio, only the edited tags
  * different, Android still reads it the same), and only then renamed over the original. A file that
  * fails any check is left exactly as it was.

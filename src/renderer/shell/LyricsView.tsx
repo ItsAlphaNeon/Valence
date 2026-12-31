@@ -6,7 +6,8 @@ import { activeLine } from '../lib/lrc'
 import { cx } from '../lib/format'
 import { useCurrentLyrics } from '../state/current'
 import { cmd, usePlayer } from '../state/player'
-import { Empty, Spinner } from '../components/ui'
+import { useUi } from '../state/ui'
+import { Button, Empty, Spinner } from '../components/ui'
 
 /** Lyrics lead the audio slightly so the highlight lands as the line is sung. */
 const LEAD_MS = 250
@@ -34,7 +35,14 @@ export function LyricsView({ big }: { big?: boolean }) {
 
   if (trackId == null) return <Empty icon="lyrics" title="Nothing playing" />
   if (loading) return <div className="center-spin"><Spinner /></div>
-  if (!lyrics) return <Empty icon="lyrics" title="No lyrics for this song">Valence looks lyrics up on import. You can add them in Get Info.</Empty>
+  if (!lyrics) return (
+    <Empty icon="lyrics" title="No lyrics for this song">
+      <p>Valence looks lyrics up on import. You can also add and time them yourself.</p>
+      <Button icon="edit" onClick={() => useUi.getState().editLyrics(trackId)}>
+        Add Lyrics
+      </Button>
+    </Empty>
+  )
 
   return (
     <div

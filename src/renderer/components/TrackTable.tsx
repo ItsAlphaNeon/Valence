@@ -270,6 +270,7 @@ export function TrackTable(props: TrackTableProps) {
         })),
       },
       { label: n > 1 ? `Get Info (${n})` : 'Get Info', icon: 'info', onClick: () => useUi.getState().openGetInfo(chosen) },
+      ...(n === 1 ? [{ label: 'Edit lyrics', icon: 'lyrics' as const, onClick: () => useUi.getState().editLyrics(chosen[0]) }] : []),
       { separator: true },
     ]
     if (r && n === 1) {

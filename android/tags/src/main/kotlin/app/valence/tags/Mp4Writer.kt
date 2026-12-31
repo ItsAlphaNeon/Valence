@@ -23,6 +23,7 @@ internal object Mp4Writer {
         TagField.DATE -> setOf("©day")
         TagField.TRACK_NO, TagField.TRACK_TOTAL -> setOf("trkn")
         TagField.DISC_NO, TagField.DISC_TOTAL -> setOf("disk")
+        TagField.LYRICS -> setOf("©lyr")
     }
 
     /** One atom of the moov tree: containers on the path to ilst and to the chunk offsets are opened up. */

@@ -14,6 +14,7 @@ internal object TagVerifier {
         TagField.TITLE to "title", TagField.ARTIST to "artist", TagField.ALBUM to "album", TagField.ALBUM_ARTIST to "album artist",
         TagField.GENRE to "genre", TagField.COMPOSER to "composer", TagField.DATE to "year", TagField.TRACK_NO to "track number",
         TagField.TRACK_TOTAL to "track count", TagField.DISC_NO to "disc number", TagField.DISC_TOTAL to "disc count",
+        TagField.LYRICS to "lyrics",
     )
 
     private class Parsed(val info: AudioInfo, val tags: TrackTags, val native: List<String>)
@@ -36,7 +37,8 @@ internal object TagVerifier {
 
         for (f in fields) {
             if (f in w.unchecked) continue
-            val want = cleanOrNull(w.expected[f])
+            // Lyrics are read back exactly, line breaks and all; the reader tidies the other fields.
+            val want = if (f == TagField.LYRICS) w.expected[f] else cleanOrNull(w.expected[f])
             val got = after.tags.valueOf(f)
             if (want != got) {
                 throw TagWriteException(

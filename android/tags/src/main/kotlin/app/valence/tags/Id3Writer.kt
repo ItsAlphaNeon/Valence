@@ -21,6 +21,9 @@ internal object Id3Writer {
     /** Frames that carry the date in either version (a v2.3 tag may also hold a v2.4-style TDRC). */
     private val DATE_FRAMES = setOf("TYER", "TDAT", "TIME", "TRDA", "TDRC")
 
+    /** SYLT holds timed lyrics in a form of its own: gone with an edit, or players that read it would show the old ones. */
+    private val LYRICS_FRAMES = setOf("USLT", "SYLT")
+
     /** ID3v2.3 values the reader (music-metadata) splits on '/'. */
     private val SLASH_SPLIT = setOf(TagField.ARTIST, TagField.ALBUM_ARTIST, TagField.COMPOSER)
 
@@ -31,6 +34,7 @@ internal object Id3Writer {
         TagField.DATE -> DATE_FRAMES
         TagField.TRACK_NO, TagField.TRACK_TOTAL -> setOf("TRCK")
         TagField.DISC_NO, TagField.DISC_TOTAL -> setOf("TPOS")
+        TagField.LYRICS -> LYRICS_FRAMES
         else -> setOf(TEXT_FRAMES.getValue(field))
     }
 
@@ -91,6 +95,11 @@ internal object Id3Writer {
         val unchecked = HashSet<TagField>()
         for ((field, value) in c.text) {
             if (field == TagField.DATE) continue
+            if (field == TagField.LYRICS) {
+                replace(frames, LYRICS_FRAMES, listOfNotNull(value?.let { lyrics(major, it) }))
+                expected[field] = value
+                continue
+            }
             val id = TEXT_FRAMES.getValue(field)
             replace(frames, setOf(id), listOfNotNull(value?.let { text(major, id, it) }))
             expected[field] = value
@@ -186,13 +195,26 @@ internal object Id3Writer {
     }
 
     private fun text(major: Int, id: String, value: String): Frame {
-        val data = ByteArrayOutputStream()
-        when {
-            value.all { it.code < 0x100 } -> { data.write(0); data.write(latin1Bytes(value)) }
-            major == 4 -> { data.write(3); data.write(value.toByteArray(Charsets.UTF_8)) }
-            else -> { data.write(1); data.write(0xFF); data.write(0xFE); data.write(value.toByteArray(Charsets.UTF_16LE)) }
-        }
-        val d = data.toByteArray()
+        val enc = encodingFor(major, value)
+        return frame(major, id, byteArrayOf(enc.toByte()) + encode(enc, value))
+    }
+
+    /** A USLT frame: language, an empty description, then the text. */
+    private fun lyrics(major: Int, value: String): Frame {
+        val enc = encodingFor(major, value)
+        val end = if (enc == 1) byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0, 0) else byteArrayOf(0)
+        return frame(major, "USLT", byteArrayOf(enc.toByte()) + latin1Bytes("eng") + end + encode(enc, value))
+    }
+
+    private fun encodingFor(major: Int, value: String): Int = if (value.all { it.code < 0x100 }) 0 else if (major == 4) 3 else 1
+
+    private fun encode(enc: Int, value: String): ByteArray = when (enc) {
+        0 -> latin1Bytes(value)
+        3 -> value.toByteArray(Charsets.UTF_8)
+        else -> byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + value.toByteArray(Charsets.UTF_16LE)
+    }
+
+    private fun frame(major: Int, id: String, d: ByteArray): Frame {
         val f = ByteArrayOutputStream(d.size + 10)
         f.write(latin1Bytes(id))
         if (major == 4) f.write(syncsafe(d.size)) else f.u32be(d.size.toLong())

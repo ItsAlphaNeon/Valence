@@ -8,8 +8,8 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 
-/** The fields the tag editor can change. */
-enum class TagField { TITLE, ARTIST, ALBUM, ALBUM_ARTIST, GENRE, COMPOSER, DATE, TRACK_NO, TRACK_TOTAL, DISC_NO, DISC_TOTAL }
+/** The fields the tag editor and (for [LYRICS]) the lyrics editor can change. */
+enum class TagField { TITLE, ARTIST, ALBUM, ALBUM_ARTIST, GENRE, COMPOSER, DATE, TRACK_NO, TRACK_TOTAL, DISC_NO, DISC_TOTAL, LYRICS }
 
 /** A tag edit was refused or failed its check; [message] is meant for people. */
 class TagWriteException(message: String) : IOException(message)
@@ -40,6 +40,7 @@ class TagEdit(values: Map<TagField, String?>) {
             return when (field) {
                 in NUMBERS -> if (v.toIntOrNull()?.takeIf { it in 1..65535 } == null) "Use a whole number from 1 to 65535" else null
                 TagField.DATE -> if (!DATE.matches(v)) "Use a year (2024) or a date (2024-05-31)" else null
+                TagField.LYRICS -> if (v.length > 500_000) "Too long" else null
                 else -> if (v.length > 4096) "Too long" else null
             }
         }
@@ -65,6 +66,7 @@ fun TrackTags.valueOf(field: TagField): String? = when (field) {
     TagField.TRACK_TOTAL -> trackTotal?.toString()
     TagField.DISC_NO -> discNo?.toString()
     TagField.DISC_TOTAL -> discTotal?.toString()
+    TagField.LYRICS -> lyrics
 }
 
 /**
@@ -82,7 +84,7 @@ internal class Changes(
 internal class Written(val expected: Map<TagField, String?>, val unchecked: Set<TagField> = emptySet())
 
 /**
- * Writes tags in place of the desktop's node-taglib-sharp, for the phone's tag editor. Only the
+ * Writes tags in place of the desktop's node-taglib-sharp, for the phone's tag and lyrics editors. Only the
  * fields being edited change: every other frame, comment, atom and the audio stay byte-for-byte as
  * they were, and audio keeps its offset when the old tag has room (padding, free atoms).
  *
@@ -90,7 +92,7 @@ internal class Written(val expected: Map<TagField, String?>, val unchecked: Set<
  * MP4/M4A. Anything else, or a file laid out in a way the writer doesn't handle, is refused.
  */
 object TagWriter {
-    private val TEXT = listOf(TagField.TITLE, TagField.ARTIST, TagField.ALBUM, TagField.ALBUM_ARTIST, TagField.GENRE, TagField.COMPOSER, TagField.DATE)
+    private val TEXT = listOf(TagField.TITLE, TagField.ARTIST, TagField.ALBUM, TagField.ALBUM_ARTIST, TagField.GENRE, TagField.COMPOSER, TagField.DATE, TagField.LYRICS)
 
     internal enum class Kind { MP3, FLAC, OGG, MP4 }
 

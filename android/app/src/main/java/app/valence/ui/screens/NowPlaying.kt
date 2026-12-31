@@ -5,6 +5,7 @@ import android.media.AudioManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -95,6 +97,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import app.valence.art.TrackArt
 import app.valence.core.parseLrc
+import app.valence.core.plainLyrics
 import app.valence.data.Track
 import app.valence.tags.TagReader
 import app.valence.ui.LocalUi
@@ -160,7 +163,10 @@ fun PlayerPage() {
     val position = rememberPosition(active)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-            if (lyrics) LyricsView(t, position, Modifier.fillMaxSize()) { lyrics = false }
+            if (lyrics) {
+                LyricsView(t, position, Modifier.fillMaxSize()) { lyrics = false }
+                IconAction(Icons.Rounded.Edit, "Edit lyrics", { ui.editLyrics(t) }, Modifier.align(Alignment.TopEnd), tint = Dim, size = 22.dp)
+            }
             else BigArt(t) {
                 when (artTap) {
                     "lyrics" -> lyrics = true
@@ -397,7 +403,7 @@ fun LyricsView(t: Track, position: State<Long>, modifier: Modifier = Modifier, o
     val ui = LocalUi.current
     val pb = ui.playback
     val size by ui.app.prefs.lyricsSize.flow.collectAsState()
-    val text by produceState<String?>(null, t.id) {
+    val text by produceState<String?>(null, t.id, ui.lyricsVersion) {
         value = withContext(Dispatchers.IO) { runCatching { TagReader.read(ui.library.fileOf(t)).tags.lyrics }.getOrNull() } ?: ""
     }
     val lyrics = text ?: return
@@ -407,14 +413,20 @@ fun LyricsView(t: Track, position: State<Long>, modifier: Modifier = Modifier, o
     val haptics = LocalHapticFeedback.current
     if (lyrics.isBlank()) {
         Box(modifier.clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-            Text("No lyrics in this song's tags", color = Dim, textAlign = TextAlign.Center, style = TextStyle(fontSize = 16.sp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("No lyrics in this song's tags", color = Dim, textAlign = TextAlign.Center, style = TextStyle(fontSize = 16.sp))
+                Box(
+                    Modifier.padding(top = 14.dp).height(44.dp).clip(RoundedCornerShape(50)).border(1.dp, Faint, RoundedCornerShape(50)).clickable { ui.editLyrics(t) }.padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Add lyrics", color = Color.White, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)) }
+            }
         }
         return
     }
     val synced = remember(lyrics) { parseLrc(lyrics) }
     if (synced == null) {
         Text(
-            lyrics, modifier.then(close).verticalScroll(rememberScrollState()),
+            plainLyrics(lyrics), modifier.then(close).verticalScroll(rememberScrollState()),
             style = TextStyle(fontSize = (size - 4).sp, lineHeight = (size + 4).sp, textAlign = TextAlign.Center), color = Color.White,
         )
         return

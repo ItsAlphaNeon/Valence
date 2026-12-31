@@ -44,7 +44,7 @@ object CastMessages {
     internal fun lyricsJson(text: String?): String {
         val body = text?.trim().orEmpty()
         if (body.isEmpty()) return "{}"
-        val synced = parseLrc(body) ?: return JSONObject().put("text", body).toString()
+        val synced = parseLrc(body) ?: return JSONObject().put("text", plainLyrics(body)).toString()
         val lines = JSONArray()
         synced.forEach { lines.put(JSONObject().put("t", it.timeMs).put("x", it.text)) }
         return JSONObject().put("lines", lines).toString()

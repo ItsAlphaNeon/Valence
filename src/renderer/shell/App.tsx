@@ -33,6 +33,7 @@ import { ArtistDetailView, ArtistsView, GenreDetailView, GenresView } from '../v
 import { PlaylistView, SmartEditorView } from '../views/library/Playlist'
 import { NowPlayingBackdrop, NowPlayingView, SearchView } from '../views/library/NowPlaying'
 import { GetInfo } from '../views/library/GetInfo'
+import { LyricsEditor } from '../views/library/LyricsEditor'
 import { SettingsView } from '../views/settings/SettingsView'
 import { ImportView } from '../views/import/ImportView'
 import { DuplicatesHost } from '../views/import/DuplicatesPrompt'
@@ -405,6 +406,7 @@ export function App() {
         <PlayerBar />
       </div>
       <GetInfo />
+      <LyricsEditor />
       <DuplicatesHost />
       <ArtViewer />
       <CommandPalette />

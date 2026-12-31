@@ -17,6 +17,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,7 @@ sealed interface Route {
 }
 
 /** Full-screen pages over the tabs. */
-enum class Overlay { Search, Settings, Equalizer, TagEditor }
+enum class Overlay { Search, Settings, Equalizer, TagEditor, LyricsEditor }
 
 /** What a menu dialog is about. [context] is the list the item was in (for "play from here"). */
 sealed interface MenuTarget {
@@ -125,6 +126,23 @@ class UiActions(val app: ValenceApp, val scope: CoroutineScope) {
         tagEditing = emptyList()
     }
 
+    /** The song open in the lyrics editor. It outlives the activity, so a turn of the phone keeps it open. */
+    var lyricsEditing by mutableStateOf(LyricsSession.open)
+        private set
+    /** Counts lyrics saves, so whatever shows them reads them again. */
+    var lyricsVersion by mutableIntStateOf(0)
+    init { if (lyricsEditing != null) overlays.add(Overlay.LyricsEditor) }
+    fun editLyrics(track: Track) {
+        lyricsEditing = LyricsSession.start(app, track)
+        info = null
+        show(Overlay.LyricsEditor)
+    }
+    fun closeLyricsEditor() {
+        overlays.remove(Overlay.LyricsEditor)
+        lyricsEditing = null
+        LyricsSession.end()
+    }
+
     /** Set by the root once the tab list is known. */
     var tabs by mutableStateOf<List<Tab>>(emptyList())
     lateinit var pager: PagerState
@@ -155,7 +173,7 @@ class UiActions(val app: ValenceApp, val scope: CoroutineScope) {
 
     fun select(tab: Tab, animate: Boolean = true) {
         val i = tabs.indexOf(tab)
-        if (i < 0) return
+        if (i < 0 || lyricsEditing != null) return // unsaved lyrics aren't dropped by a tap on the notification
         overlays.clear()
         scope.launch {
             // Neighbouring tabs slide like Musicolet's; far ones jump, so the pages between aren't built.

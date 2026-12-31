@@ -409,7 +409,10 @@ export class LibraryService {
         // pathKey folds case and Unicode normalization: on macOS, Syncthing stores "é" as "e" + a
         // combining accent, and the file must still count as itself (or it becomes "Title (2)").
         const self = pathKey(t.relPath)
-        const target = await chooseRelPath(this.root, tags, ext, { template: this.templateFor(tags), isSelf: (r) => pathKey(r) === self, taken })
+        // No file name comes from the lyrics, so editing them never renames a file. The song may well be
+        // playing while its lyrics are edited, and Windows can't move a file that's open.
+        const inPlace = Object.keys(patches.get(t.id) ?? {}).join() === 'lyrics'
+        const target = inPlace ? t.relPath : await chooseRelPath(this.root, tags, ext, { template: this.templateFor(tags), isSelf: (r) => pathKey(r) === self, taken })
         taken.add(pathKey(target))
         // A target that differs only in normalization is the same name: leave the file where it is.
         const moving = target.normalize('NFC') !== t.relPath.normalize('NFC')
