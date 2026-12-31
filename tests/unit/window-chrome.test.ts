@@ -27,7 +27,7 @@ describe('window chrome helpers', () => {
     expect(validColor(42)).toBeNull()
     expect(parseChrome({ symbolColor: '#000', background: 'nope' })).toEqual({ symbolColor: '#000', background: MAIN_BACKGROUND })
     expect(parseChrome(null)).toEqual({ symbolColor: '#ffffff', background: '#121212' })
-    expect(MINI_BACKGROUND).toBe('#181818')
+    expect(MINI_BACKGROUND).toBe('#16181d')
   })
 
   it('clamps zoom and sizes the overlay to the top bar', () => {

@@ -186,7 +186,7 @@ try {
   const setting = (k, v) => win.evaluate(([k, v]) => window.valence.invoke('settings:set', k, v), [k, v])
   const dataset = () => win.evaluate(() => ({ ...document.documentElement.dataset }))
   await scheme('system')
-  for (const id of ['midnight', 'ember', 'oled', 'paper']) {
+  for (const id of ['midnight', 'ember', 'black', 'paper']) {
     await setting('ui.theme', id)
     await go({ view: 'albums' })
     await sleep(500)
