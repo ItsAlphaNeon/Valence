@@ -70,6 +70,8 @@ class Scanner(private val db: Db) {
             if (total > 0 || known.isEmpty()) {
                 rebuildAlbums()
                 db.changed(Db.Topic.Tracks)
+            } else if (db.tx { sortAlbumsByArtist() }) {
+                db.changed(Db.Topic.Tracks) // sort keys saved by a version that took them from the songs' artists
             }
             _state.value = ScanState(running = false, message = "", lastFinished = System.currentTimeMillis())
             total
@@ -209,8 +211,21 @@ class Scanner(private val db: Db) {
         )
         execSQL("DELETE FROM albums WHERE album_key NOT IN (SELECT album_key FROM tracks)")
         execSQL("UPDATE tracks SET album_id = (SELECT a.id FROM albums a WHERE a.album_key = tracks.album_key)")
-        // Album artist sort key: articles don't count ("The Living Tombstone" sorts under L).
-        execSQL("UPDATE albums SET sort_artist = (SELECT min(t.sort_artist) FROM tracks t WHERE t.album_id = albums.id)")
+        sortAlbumsByArtist()
+    }
+
+    /**
+     * Albums sort by their album artist, not by whoever is on their songs: one "Adventure Time" song
+     * doesn't put a Cartoon Network album before AJR. Articles don't count ("The Living Tombstone"
+     * sorts under L). Returns whether any key was wrong.
+     */
+    private fun SQLiteDatabase.sortAlbumsByArtist(): Boolean {
+        val wrong = rawQuery("SELECT DISTINCT album_artist, sort_artist FROM albums", null)
+            .mapAll { getString(0) to getString(1) }
+            .filter { (name, key) -> key != sortKey(name) }
+            .mapTo(HashSet()) { it.first }
+        for (name in wrong) execSQL("UPDATE albums SET sort_artist = ? WHERE album_artist = ?", arrayOf(sortKey(name), name))
+        return wrong.isNotEmpty()
     }
 
     companion object {

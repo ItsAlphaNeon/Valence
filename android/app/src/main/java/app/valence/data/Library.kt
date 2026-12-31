@@ -79,19 +79,23 @@ class Library(private val db: Db, private val rootPath: () -> String) {
     // ---- Artists (album artists, the desktop's artist-like key) ---------------------------------
 
     fun artists(c: Collection, sort: String = "name"): Flow<List<Artist>> = watch(Db.Topic.Tracks, Db.Topic.Favorites) {
-        val order = when (sort) {
-            "tracks" -> "count(*) DESC, min(t.sort_artist)"
-            "albums" -> "count(DISTINCT t.album_id) DESC, min(t.sort_artist)"
-            else -> "min(t.sort_artist), t.album_artist"
-        }
         val liked = likedKeys("r")
         q(
             """SELECT t.album_artist, count(DISTINCT t.album_id), count(*),
                       (SELECT t2.id FROM tracks t2 WHERE t2.album_artist = t.album_artist AND t2.pic_length > 0 LIMIT 1)
-               FROM tracks t WHERE ${c.where()} GROUP BY t.album_artist ORDER BY $order""",
+               FROM tracks t WHERE ${c.where()} GROUP BY t.album_artist""",
         ).mapAll {
             val name = getString(0)
             Artist(name, getInt(1), getInt(2), longOrNull(3), Keys.artistFavoriteKey(name) in liked)
+        }.sortedWith(artistOrder(sort))
+    }
+
+    private fun artistOrder(sort: String): Comparator<Artist> {
+        val byName = compareBy<Artist> { Scanner.fold(it.name) }
+        return when (sort) {
+            "tracks" -> compareByDescending<Artist> { it.trackCount }.then(byName)
+            "albums" -> compareByDescending<Artist> { it.albumCount }.then(byName)
+            else -> byName
         }
     }
 
@@ -100,10 +104,7 @@ class Library(private val db: Db, private val rootPath: () -> String) {
      * each song (features split out), "composer" = composers.
      */
     fun artistsBy(mode: String, c: Collection, sort: String = "name"): Flow<List<Artist>> {
-        if (mode == "album") {
-            val base = artists(c, sort)
-            return if (sort == "tracks" || sort == "albums") base else base.mapLatest { l -> l.sortedBy { Scanner.fold(it.name) } }
-        }
+        if (mode == "album") return artists(c, sort)
         return watch(Db.Topic.Tracks, Db.Topic.Favorites) {
             val counts = HashMap<String, IntArray>() // songs
             val albums = HashMap<String, HashSet<Long>>()
@@ -125,12 +126,8 @@ class Library(private val db: Db, private val rootPath: () -> String) {
                 }
             }
             val liked = likedKeys("r")
-            val list = names.map { (k, n) -> Artist(n, albums[k]?.size ?: 0, counts.getValue(k)[0], art[k], Keys.artistFavoriteKey(n) in liked) }
-            when (sort) {
-                "tracks" -> list.sortedWith(compareByDescending<Artist> { it.trackCount }.thenBy { Scanner.fold(it.name) })
-                "albums" -> list.sortedWith(compareByDescending<Artist> { it.albumCount }.thenBy { Scanner.fold(it.name) })
-                else -> list.sortedBy { Scanner.fold(it.name) }
-            }
+            names.map { (k, n) -> Artist(n, albums[k]?.size ?: 0, counts.getValue(k)[0], art[k], Keys.artistFavoriteKey(n) in liked) }
+                .sortedWith(artistOrder(sort))
         }
     }
 
