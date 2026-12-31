@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Musicolet's "Advanced" widget: art, the title, and the playback buttons in one row. The text here is
+     what the widget picker's preview shows; the real thing is filled in by WidgetRenderer. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <FrameLayout android:id="@+id/widget_panel" android:layout_width="match_parent" android:layout_height="72dp" android:layout_gravity="center_vertical">
+        <ImageView android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/widget_panel" android:scaleType="fitXY" android:tint="@color/widget_bg" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+            android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="10dp">
+            <ImageView android:id="@+id/widget_art" android:layout_width="52dp" android:layout_height="52dp"
+                android:src="@drawable/widget_no_art" android:scaleType="centerCrop" android:contentDescription="Album art" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical"
+                android:paddingStart="8dp" android:paddingEnd="0dp" android:paddingTop="8dp" android:paddingBottom="4dp">
+                <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+                    android:paddingHorizontal="8dp" android:singleLine="true" android:ellipsize="end" android:textSize="14sp" android:textStyle="bold"
+                    android:textColor="@color/widget_text" android:text="Song title" />
+                <LinearLayout android:id="@+id/widget_buttons" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                    android:orientation="horizontal" android:gravity="center_vertical" android:layoutDirection="ltr">
+                    <ImageView android:id="@+id/widget_favorite" style="@style/Widget.Valence.Button" android:src="@drawable/ic_widget_favorite_border" android:contentDescription="Add to favorites" />
+                    <ImageView android:id="@+id/widget_previous" style="@style/Widget.Valence.Transport" android:src="@drawable/ic_widget_previous" android:contentDescription="Previous" />
+                    <ImageView android:id="@+id/widget_rewind" style="@style/Widget.Valence.Button" android:src="@drawable/ic_widget_rewind" android:contentDescription="Rewind 10 seconds" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_play" style="@style/Widget.Valence.Transport" android:src="@drawable/ic_widget_play" android:contentDescription="Play" />
+                    <ImageView android:id="@+id/widget_forward" style="@style/Widget.Valence.Button" android:src="@drawable/ic_widget_forward" android:contentDescription="Fast-forward 10 seconds" android:visibility="gone" />
+                    <ImageView android:id="@+id/widget_next" style="@style/Widget.Valence.Transport" android:src="@drawable/ic_widget_next" android:contentDescription="Next" />
+                    <ImageView android:id="@+id/widget_playlists" style="@style/Widget.Valence.Button" android:src="@drawable/ic_widget_playlist_add" android:contentDescription="Add to playlists" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

@@ -2,9 +2,12 @@ package app.valence.playback
 
 import android.util.AtomicFile
 import android.util.Log
+import app.valence.data.Track
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Musicolet-style multiple queues. Each queue remembers its own songs, current song and position,
@@ -22,14 +25,23 @@ data class SavedQueue(
     val original: List<String>? = null,
 )
 
+/** Where in [tracks] (the queue's songs that still exist) this queue left off. */
+fun SavedQueue.resumeIndex(tracks: List<Track>): Int {
+    val wanted = paths.getOrNull(index)
+    return tracks.indexOfFirst { it.relPath == wanted }.takeIf { it >= 0 } ?: min(index, max(tracks.size - 1, 0))
+}
+
 class QueueStore(dir: File) {
     private val file = AtomicFile(File(dir, "queues.json"))
 
-    data class Snapshot(val queues: List<SavedQueue>, val activeId: Long)
+    data class Snapshot(val queues: List<SavedQueue>, val activeId: Long) {
+        /** The queue to come back to: the one that was playing, else the last used. */
+        val current: SavedQueue? get() = queues.firstOrNull { it.id == activeId } ?: queues.maxByOrNull { it.updatedAt }
+    }
 
     fun load(): Snapshot = runCatching {
         if (!file.baseFile.exists()) return Snapshot(emptyList(), -1)
-        val o = JSONObject(file.readFully().decodeToString())
+        val o = JSONObject(synchronized(LOCK) { file.readFully() }.decodeToString())
         val arr = o.optJSONArray("queues") ?: JSONArray()
         val queues = (0 until arr.length()).map { i ->
             val q = arr.getJSONObject(i)
@@ -50,7 +62,7 @@ class QueueStore(dir: File) {
         Snapshot(emptyList(), -1)
     }
 
-    fun save(s: Snapshot) {
+    fun save(s: Snapshot) = synchronized(LOCK) {
         val o = JSONObject()
         o.put("active", s.activeId)
         o.put("queues", JSONArray().apply {
@@ -72,5 +84,10 @@ class QueueStore(dir: File) {
             file.failWrite(out)
             Log.w("ValenceQueues", "Couldn't save queues: ${e.message}")
         }
+    }
+
+    private companion object {
+        /** The widgets read the file too, and reading it would throw away a save that's half written. */
+        val LOCK = Any()
     }
 }

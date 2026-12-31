@@ -14,6 +14,7 @@ import app.valence.data.TagSaver
 import app.valence.playback.Playback
 import app.valence.sync.Sync
 import app.valence.update.Updater
+import app.valence.widget.Widgets
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -46,6 +47,8 @@ class ValenceApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var widgets: Widgets
+        private set
 
     /** Work that should outlive a screen (scans, log ingest). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -62,6 +65,7 @@ class ValenceApp : Application(), SingletonImageLoader.Factory {
         tagSaver = TagSaver(this)
         cast = CastManager(this)
         updater = Updater(this, scope)
+        widgets = Widgets(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)

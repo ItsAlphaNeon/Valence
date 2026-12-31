@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Musicolet's "Simple" widget: previous, the art with play/pause on it, title and artist, next. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <FrameLayout android:id="@+id/widget_panel" android:layout_width="match_parent" android:layout_height="64dp" android:layout_gravity="center_vertical">
+        <ImageView android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:src="@drawable/widget_panel" android:scaleType="fitXY" android:tint="@color/widget_bg" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+            android:gravity="center_vertical" android:layoutDirection="ltr" android:paddingHorizontal="4dp">
+            <ImageView android:id="@+id/widget_previous" style="@style/Widget.Valence.Button" android:layout_width="44dp" android:layout_weight="0"
+                android:src="@drawable/ic_widget_previous" android:contentDescription="Previous" />
+            <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <ImageView android:id="@+id/widget_art" android:layout_width="48dp" android:layout_height="48dp"
+                    android:src="@drawable/widget_no_art" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+                <!-- Darkens the art so the white play button stands out on any cover. -->
+                <ImageView android:id="@+id/widget_play" android:layout_width="48dp" android:layout_height="48dp" android:background="#66000000"
+                    android:src="@drawable/ic_widget_play" android:scaleType="centerInside" android:contentDescription="Play" />
+            </FrameLayout>
+            <LinearLayout android:id="@+id/widget_text" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="4dp">
+                <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+                    android:ellipsize="end" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/widget_text" android:text="Song title" />
+                <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+                    android:ellipsize="end" android:textSize="12sp" android:textColor="@color/widget_text2" android:text="Artist" />
+            </LinearLayout>
+            <ImageView android:id="@+id/widget_next" style="@style/Widget.Valence.Button" android:layout_width="44dp" android:layout_weight="0"
+                android:src="@drawable/ic_widget_next" android:contentDescription="Next" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

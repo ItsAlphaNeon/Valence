@@ -33,13 +33,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * What a list tap does with the list (Musicolet's "on song click" setting). Named is Musicolet's
@@ -119,6 +119,9 @@ class Playback(private val app: ValenceApp) {
     private var activeName = ""
     private val known = HashMap<Long, Track>()
     private var restored = false
+    private val _ready = MutableStateFlow(false)
+    /** The saved queues have been loaded into the player (or there were none). */
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
     /** The active queue's song ids before it was shuffled; null when it isn't shuffled. */
     private var unshuffled: List<Long>? = null
 
@@ -327,14 +330,21 @@ class Playback(private val app: ValenceApp) {
             val snap = withContext(Dispatchers.IO) { store.load() }
             saved.clear()
             saved.addAll(snap.queues)
-            val active = saved.firstOrNull { it.id == snap.activeId } ?: saved.maxByOrNull { it.updatedAt }
+            val active = snap.current
             if (active == null) {
                 publishQueues()
-                return@launch
+            } else {
+                saved.remove(active)
+                loadQueue(active, play = false)
             }
-            saved.remove(active)
-            loadQueue(active, play = false)
+            _ready.value = true
         }
+    }
+
+    /** [restore], and waits until the queue is there (for a widget's button when the app wasn't running). */
+    suspend fun awaitRestored() {
+        restore()
+        ready.first { it }
     }
 
     private suspend fun resolve(paths: List<String>): List<Track> = withContext(Dispatchers.IO) {
@@ -345,7 +355,7 @@ class Playback(private val app: ValenceApp) {
     private suspend fun loadQueue(q: SavedQueue, play: Boolean) {
         val tracks = resolve(q.paths)
         val wanted = q.paths.getOrNull(q.index)
-        val index = tracks.indexOfFirst { it.relPath == wanted }.takeIf { it >= 0 } ?: min(q.index, max(tracks.size - 1, 0))
+        val index = q.resumeIndex(tracks)
         activeId = q.id
         activeName = q.name
         // A queue keeps its own shuffle: switching to one shows whether it's shuffled.
@@ -450,11 +460,13 @@ class Playback(private val app: ValenceApp) {
     )
 
     private var saveJob: Job? = null
+    /** One save at a time, in order: two at once would write over each other. */
+    private val saving = Dispatchers.IO.limitedParallelism(1)
     fun persist() {
         if (!restored) return
         val snap = QueueStore.Snapshot(listOfNotNull(activeSnapshot()) + saved, activeId)
         saveJob?.cancel()
-        saveJob = scope.launch(Dispatchers.IO) { store.save(snap) }
+        saveJob = scope.launch(saving) { store.save(snap) }
         listens.persistPending()
     }
 

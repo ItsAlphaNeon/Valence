@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_simple">Simple</string>
+    <string name="widget_simple_description">Previous, play or pause, and next, with the song\'s title and artist</string>
+    <string name="widget_player">Advanced</string>
+    <string name="widget_player_description">Playback buttons, favorite and add to playlists</string>
+    <string name="widget_queue">Current queue</string>
+    <string name="widget_queue_description">Playback buttons and the current queue; tap a song to play it</string>
+
+    <!-- The dark theme's colours: what the picker's previews show, and a widget before its first update. -->
+    <color name="widget_bg">#16181D</color>
+    <color name="widget_text">#EDE6D8</color>
+    <color name="widget_text2">#B3ADA2</color>
+    <color name="widget_divider">#363A43</color>
+
+    <style name="Widget.Valence.Button" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:tint">@color/widget_text</item>
+    </style>
+    <style name="Widget.Valence.Transport" parent="Widget.Valence.Button">
+        <item name="android:layout_weight">1.2</item>
+    </style>
+
+    <!-- The widget settings: the wallpaper shows behind the preview, as in Musicolet. -->
+    <style name="Theme.Valence.WidgetSettings" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- Just a dialog over the home screen. -->
+    <style name="Theme.Valence.Dialog" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

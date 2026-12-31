@@ -1,5 +1,6 @@
 package app.valence.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,6 +70,7 @@ import app.valence.ui.theme.LocalPalette
 import app.valence.ui.theme.parseAccent
 import app.valence.ui.theme.toHex
 import app.valence.update.Updater
+import app.valence.widget.WidgetSettingsActivity
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
@@ -193,6 +195,9 @@ fun SettingsScreen() {
                     SliderRow("Lyrics text size", lyricsSize.toFloat(), 14f..36f, 10, { "${it.roundToInt()} sp" }) { p.lyricsSize.value = it.roundToInt() }
                 }
                 item { SwitchRow("Keep screen on in Now playing", p.keepScreenOn) }
+                item {
+                    SettingRow("Home screen widgets", "Theme, transparency and buttons", onClick = { ctx.startActivity(Intent(ctx, WidgetSettingsActivity::class.java)) })
+                }
 
                 item { SectionLabel("Song library") }
                 item { SettingRow("Music folder", root.ifEmpty { "Not set" }, onClick = { pickFolder.launch(null) }) }
