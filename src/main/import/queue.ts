@@ -1,9 +1,11 @@
 // Persistent import/download queue (jobs table). Each job = acquire (source adapter → staging) +
 // pipeline. Jobs survive restarts; per-source concurrency; sources can be paused (login needed,
-// abuse signal); rate limits requeue with a delay; ambiguous loose imports wait in Needs Review.
+// abuse signal); rate limits requeue with a delay; ambiguous loose imports, imports of songs the
+// library already has, and albums whose songs have different art wait in Needs Review.
 
 import { randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DB } from '@main/db/db'
 import { kvGet, kvSet } from '@main/db/db'
@@ -11,7 +13,7 @@ import { LOGIN_REQUIRED, type Acquirer, type EnqueueRequest, type ImportQueue, t
 import type { Claims } from '@main/sync/claims'
 import { SourceError, type SourceRelease } from './source-types'
 import type { PipelineOptions, PipelineOutcome } from './pipeline'
-import { IMPORT, type JobInfo, type JobReview, type JobStatus } from '@shared/ipc/import'
+import { IMPORT, type JobInfo, type JobReview, type JobStatus, type ReviewChoice } from '@shared/ipc/import'
 
 export interface QueueDeps {
   db: DB
@@ -217,10 +219,11 @@ export class ImportQueueImpl implements ImportQueue {
     this.changed()
   }
 
-  resolveReview(id: string, choice: { releaseId?: string; asIs?: boolean }): void {
+  resolveReview(id: string, choice: ReviewChoice): void {
     const job = this.get(id)
     if (!job || job.status !== 'review' || !job.review) return
-    this.update(id, { status: 'queued', review: { ...job.review, choice }, message: null, progress: 0 })
+    // A job can wait twice: first on its release, then on songs the library has. Keep the first answer.
+    this.update(id, { status: 'queued', review: { ...job.review, art: undefined, choice: { ...job.review.choice, ...choice } }, message: null, progress: 0 })
     this.changed()
     this.schedule()
   }
@@ -443,7 +446,7 @@ export class ImportQueueImpl implements ImportQueue {
     this.update(job.id, { status: 'running', stage: 'acquire', progress: 0, error: null, message: remote ? 'Downloading' : 'Preparing' })
     this.changed()
     try {
-      const release = await reg.fn(payload, {
+      const release = ((job.review?.choice?.duplicates || job.review?.choice?.art) && (await this.keptRelease(job.id))) || await reg.fn(payload, {
         stagingDir: join(this.deps.env.stagingDir, `job-${job.id}`, 'src'),
         signal: ctrl.signal,
         progress: (p) => progress((p.fraction ?? 0) * split, p.message ?? p.phase, 'acquire'),
@@ -456,11 +459,21 @@ export class ImportQueueImpl implements ImportQueue {
           signal: ctrl.signal,
           choice: job.review?.choice,
           reviewAmbiguous: job.source === 'import',
+          reviewDuplicates: job.source !== 'youtube',
+          reviewArt: job.source !== 'youtube',
           progress: (f, m) => progress(split + f * (1 - split), m, 'process'),
         }),
       )
       if (outcome.status === 'review') {
-        this.update(job.id, { status: 'review', stage: null, progress: 0, message: 'Needs review', review: outcome.review })
+        const { duplicates, art } = outcome.review
+        if ((duplicates || art) && remote) await this.keepRelease(job.id, release)
+        this.update(job.id, {
+          status: 'review',
+          stage: null,
+          progress: 0,
+          message: duplicates ? 'Already in your library' : art ? 'Songs have different art' : 'Needs review',
+          review: { ...outcome.review, choice: job.review?.choice },
+        })
       } else {
         this.update(job.id, { status: 'done', stage: null, progress: 1, message: summaryLine(outcome.summary), reportId: outcome.reportId })
         this.deps.broadcast(IMPORT.reportAdded, { id: outcome.reportId, title: job.title, summary: outcome.summary })
@@ -526,6 +539,25 @@ export class ImportQueueImpl implements ImportQueue {
     this.deps.log.error(`import: job ${job.title} failed`, err)
     this.update(job.id, { status: 'failed', stage: null, attempts, error: err?.message ?? String(e), message: null })
     await this.cleanup(job.id)
+  }
+
+  private releaseFile(id: string): string {
+    return join(this.deps.env.stagingDir, `job-${id}`, 'release.json')
+  }
+
+  /** Remembers a finished download while its job waits for an answer, so it isn't downloaded again. */
+  private async keepRelease(id: string, release: SourceRelease): Promise<void> {
+    await writeFile(this.releaseFile(id), JSON.stringify(release)).catch((e) => this.deps.log.warn('import: download not kept', (e as Error).message))
+  }
+
+  private async keptRelease(id: string): Promise<SourceRelease | null> {
+    try {
+      const r = JSON.parse(await readFile(this.releaseFile(id), 'utf8')) as SourceRelease
+      const files = [...r.tracks.map((t) => t.file), ...(r.extras ?? []), ...(r.artwork?.file ? [r.artwork.file] : [])]
+      return files.every((f) => existsSync(f)) ? r : null
+    } catch {
+      return null
+    }
   }
 
   private async cleanup(id: string): Promise<void> {

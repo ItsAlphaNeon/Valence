@@ -148,6 +148,7 @@ describe('tidal mapper', () => {
       title: 'Second Song (Club Mix)',
       album: 'Test Album (Deluxe Edition)',
       durationMs: 245_000,
+      explicit: tracks[1].explicit,
     })
     const q = toBadgeQueryAlbum(album, tracks)
     expect(q).toMatchObject({ tidalAlbumId: '100', upc: '0123456789012', albumArtist: 'Kaos & Ethos', title: 'Test Album (Deluxe Edition)', trackCount: 5 })

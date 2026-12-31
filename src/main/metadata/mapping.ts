@@ -1,7 +1,7 @@
 // MusicBrainz release JSON → flat track list, TrackTags and ReleaseCandidate.
 
 import type { TrackTags } from '@shared/types'
-import { cleanText } from '@shared/sanitize'
+import { cleanText, isInstrumental } from '@shared/sanitize'
 import { pickGenre } from './genre'
 import { VA_ID, creditIds, creditNames, creditSort, creditString, type MbRelease } from './musicbrainz'
 
@@ -35,6 +35,8 @@ export interface FlatTrack {
   abs: number
   mediumCount: number
   format?: string
+  /** Marked as a version without vocals by its title, its comment or the release it's on. */
+  instrumental: boolean
 }
 
 export function flattenRelease(r: MbRelease): FlatTrack[] {
@@ -59,6 +61,7 @@ export function flattenRelease(r: MbRelease): FlatTrack[] {
         abs,
         mediumCount: m['track-count'] ?? (m.tracks?.length ?? 0),
         format: m.format ?? undefined,
+        instrumental: isInstrumental(t.title, t.recording?.title, t.recording?.disambiguation, r.title, r.disambiguation),
       })
     }
   }

@@ -9,18 +9,20 @@ import { extname, join } from 'node:path'
 import type { AudioFormat, TrackTags } from '@shared/types'
 import { encodeSourceQuality, decodeSourceQuality } from '@shared/quality'
 import { RIP_GENRE } from '@shared/types'
-import { cleanText, foldKey } from '@shared/sanitize'
+import { cleanText, foldKey, withVersion } from '@shared/sanitize'
 import type { Logger, SettingsStore, ValenceEnv } from '@main/context'
 import { SourceError, type SourceRelease, type Transport } from './source-types'
 import { probeFile, type ProbeResult } from '@main/tags/read'
 import { writeTags } from '@main/tags/write'
 import { encode, planFor, toFlacMaster, type ProfileId } from '@main/media/transcode'
 import { albumGain, measureLoudness, trackGain, type Loudness } from '@main/media/replaygain'
-import { embeddable, extForMime, fetchImage, loadImage, pickBest, type Image } from '@main/media/artwork'
+import { artPrint, embeddable, extForMime, fetchImage, loadImage, pickBest, previewUrl, sameArt, type Image } from '@main/media/artwork'
 import { chooseRelPath, placeFile, relDirFor, toAbs } from '@main/library/organizer'
 import { pool } from '@main/library/scanner'
 import type { LibraryService } from '@main/library/service'
-import { claimValenceId, decide, findYoutubeVideo, formatQuality, type DedupeDecision, type ExistingTrack } from './dedupe'
+import { editionOf, otherEdition, rowEdition } from '@main/library/editions'
+import type { ArtReview, DuplicateAction, DuplicateReview, DuplicateTrack, ReviewChoice } from '@shared/ipc/import'
+import { claimValenceId, decide, existingQuality, findByPath, findYoutubeVideo, formatQuality, type DedupeDecision, type ExistingTrack } from './dedupe'
 import type { Archive } from './archive'
 import type { ImportAction, Reports, ReportSummary } from './report'
 import { inferLooseCluster, mergeTags, pickGenre, type IdentifyInput, type IdentifyResult, type MetadataService, type ReleaseCandidate } from '@main/metadata'
@@ -46,6 +48,8 @@ export interface ReviewData {
   score: number
   candidates: CandidateLike[]
   tracks: Array<{ index: number; title: string; artist: string; album: string; durationMs: number; relPath?: string }>
+  duplicates?: DuplicateReview
+  art?: ArtReview
 }
 
 export type PipelineOutcome =
@@ -57,18 +61,33 @@ export interface PipelineOptions {
   signal?: AbortSignal
   progress?: (fraction: number, message: string) => void
   /** Resolution chosen in the Review UI. */
-  choice?: { releaseId?: string; asIs?: boolean }
+  choice?: ReviewChoice
   /** Loose imports: park ambiguous matches for review instead of importing as-is. */
   reviewAmbiguous?: boolean
+  /**
+   * Ask before skipping or replacing songs the library already has. Loose imports ask about every
+   * match; downloads only when a copy is the other edition (clean vs explicit), since a better copy
+   * of the same download should just replace the old one.
+   */
+  reviewDuplicates?: boolean
+  /** Ask before the album cover replaces different art in the songs' own files. Otherwise it just does. */
+  reviewArt?: boolean
 }
 
 interface Prepared {
   index: number
+  key: string
   src: string
   probe: ProbeResult
   tags: TrackTags
   decision: DedupeDecision
   loudness?: Loudness | null
+}
+
+function applyDuplicateAction(action: DuplicateAction, existing: ExistingTrack): DedupeDecision {
+  if (action === 'keepBoth') return { kind: 'add' }
+  if (action === 'replace') return { kind: 'upgrade', existing }
+  return { kind: 'skip', existing, reason: 'You chose to keep the library copy' }
 }
 
 const VIDEO_IN_LIBRARY = 'This video is already in the library'
@@ -147,6 +166,15 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
       ? inferLooseCluster(live.map(({ probe }, k) => ({ relPath: relPaths[k], tags: existingLayers[k], durationMs: probe.format.durationMs })))
       : live.map(() => null)
 
+  // Names each file the same way every time the job runs, for the answers in the duplicates popup.
+  const keys: string[] = []
+  for (const [k, { t }] of live.entries()) {
+    const base = t.tags.tidal_track_id ? `tidal:${t.tags.tidal_track_id}` : t.tags.bandcamp_track_id ? `bandcamp:${t.tags.bandcamp_track_id}` : relPaths[k]
+    let key = base
+    for (let n = 2; keys.includes(key); n++) key = `${base}#${n}`
+    keys.push(key)
+  }
+
   // 3. Identify with MusicBrainz.
   let ident: IdentifyResultLike | null = null
   const mbEnabled = !release.skipLookups && settings.get('metadata.musicbrainz', true) && deps.metadata && !opts.choice?.asIs
@@ -170,7 +198,7 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
       log.warn('import: MusicBrainz lookup failed; continuing with existing metadata', (e as Error).message)
     }
     if (ident && isLoose) summary.identified = opts.choice?.releaseId ? 'manual' : ident.status
-    if (ident && isLoose && ident.status === 'review' && opts.reviewAmbiguous && !opts.choice) {
+    if (ident && isLoose && ident.status === 'review' && opts.reviewAmbiguous && !opts.choice?.releaseId && !opts.choice?.asIs) {
       return {
         status: 'review',
         review: {
@@ -194,6 +222,11 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
   // 4. Merge per track.
   const prepared: Prepared[] = []
   const claimedIds = new Set<string>()
+  const dupChoice = opts.choice?.duplicates
+  const version = dupChoice?.version?.trim()
+  const matches: Array<{ track: DuplicateTrack; edition: boolean; answered: boolean }> = []
+  const imported = deps.reports.importedBy(opts.jobId)
+  const replacing = new Set<number>()
   const bandcampTags = ((release.raw as { tags?: string[] } | undefined)?.tags ?? []).map((name) => ({ name }))
   for (const [k, { t, probe }] of live.entries()) {
     const mbTags = ident && (mbConfident || !isLoose) ? { ...ident.albumTags, ...(ident.trackTags[k] ?? {}) } : ident?.trackTags[k] ? { ...ident.albumTags, ...ident.trackTags[k] } : null
@@ -223,7 +256,48 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
     if (videoId) {
       const copy = await youtubeCopy(tags, videoId)
       decision = copy ? { kind: 'skip', existing: copy, reason: VIDEO_IN_LIBRARY } : { kind: 'add' }
-    } else decision = decide(library.db, tags, probe.format.durationMs, quality)
+    } else {
+      decision = decide(library.db, tags, probe.format.durationMs, quality)
+      const own = imported.get(keys[k])
+      const ownCopy = own ? findByPath(library.db, own) : null
+      if (ownCopy) decision = { kind: 'skip', existing: ownCopy, reason: 'Already imported' }
+      else if (decision.kind !== 'add') {
+        const { existing } = decision
+        const action = dupChoice?.picks[keys[k]]
+        // The very track the store is offering, downloaded before: nothing to ask.
+        const sameDownload =
+          !isLoose && ((!!tags.tidal_track_id && tags.tidal_track_id === existing.tidal_track_id) || (!!tags.bandcamp_track_id && tags.bandcamp_track_id === existing.bandcamp_track_id))
+        if (!sameDownload) {
+          matches.push({
+            edition: otherEdition(tags, existing),
+            answered: !!action,
+            track: {
+              key: keys[k],
+              title: tags.title,
+              artist: tags.artist ?? tags.albumartist ?? '',
+              album: tags.album ?? '',
+              durationMs: probe.format.durationMs,
+              quality: encodeSourceQuality(quality),
+              explicit: editionOf(tags),
+              existing: {
+                relPath: existing.rel_path,
+                album: existing.album,
+                durationMs: existing.duration_ms,
+                quality: encodeSourceQuality(existingQuality(existing)),
+                explicit: rowEdition(existing),
+              },
+              suggested: decision.kind === 'upgrade' ? 'replace' : 'skip',
+            },
+          })
+          if (action) decision = applyDuplicateAction(action, existing)
+        }
+      }
+      if (decision.kind === 'upgrade') {
+        if (replacing.has(decision.existing.id)) decision = { kind: 'skip', existing: decision.existing, reason: 'Another file in this import replaces it' }
+        else replacing.add(decision.existing.id)
+      }
+      if (decision.kind === 'add' && version && tags.album) tags.album = withVersion(tags.album, version)
+    }
     if (decision.kind === 'upgrade') {
       // A better copy replaces the track rather than starting a new one: it keeps the track's
       // Valence ID (plays, likes and playlists follow on every device) and its rating.
@@ -231,11 +305,47 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
       if (!tags.rating && decision.existing.rating) tags.rating = decision.existing.rating
     }
     if (decision.kind !== 'skip') tags.valence_id = claimValenceId(library.db, tags.valence_id, decision.kind === 'upgrade' ? decision.existing.id : null, claimedIds)
-    prepared.push({ index: k, src: t.file, probe, tags, decision })
+    prepared.push({ index: k, key: keys[k], src: t.file, probe, tags, decision })
+  }
+
+  // 5. Artwork: the cover, and the songs whose own art is something else.
+  const other = matches.find((m) => m.edition)
+  const askDuplicates = !!opts.reviewDuplicates && matches.some((m) => !m.answered) && (isLoose || !!other)
+  const matched = new Set(matches.map((m) => m.track.key))
+  const maybe = prepared.filter((p) => p.decision.kind !== 'skip' || (askDuplicates && matched.has(p.key)))
+  const artChoice = opts.choice?.art
+  let original: Image | null = null
+  let ownArt: OwnArt[] = []
+  if (maybe.length) {
+    progress(0.12, 'Artwork')
+    original = await albumCover()
+    if (original && (opts.reviewArt || artChoice === 'keep')) ownArt = await differentArt(maybe, original)
+  }
+
+  const askArt = !!opts.reviewArt && !artChoice && ownArt.length > 0
+  if (askDuplicates || askArt) {
+    // A second edition is an album of its own, so by default it gets the songs both editions share too.
+    if (other) for (const { track } of matches) if (!(track.explicit && track.existing.explicit)) track.suggested = 'keepBoth'
+    return {
+      status: 'review',
+      review: {
+        status: ident?.status === 'review' ? 'review' : 'unmatched',
+        score: ident?.score ?? 0,
+        candidates: [],
+        tracks: [],
+        duplicates: askDuplicates ? { tracks: matches.map((m) => m.track), files: live.length, version: other ? (other.track.explicit ? 'Explicit' : 'Clean') : undefined } : undefined,
+        art: askArt
+          ? {
+              cover: await previewUrl(original!),
+              pictures: await Promise.all(ownArt.map(async (o) => ({ image: await previewUrl(o.image), songs: o.songs.map((p) => ({ key: p.key, title: p.tags.title! })) }))),
+            }
+          : undefined,
+      },
+    }
   }
   ensureTotals(prepared)
 
-  // 5. Lyrics (only for tracks being imported).
+  // 6. Lyrics (only for tracks being imported).
   const todo = prepared.filter((p) => p.decision.kind !== 'skip')
   for (const p of prepared) {
     if (p.decision.kind === 'skip') {
@@ -269,23 +379,17 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
   }
   if (!deps.archive.accepting() && todo.some(needsMaster)) throw new SourceError('Waiting for the archive drive', 'archive-offline')
 
-  // 6. Artwork.
-  progress(0.2, 'Artwork')
+  // The versions embedded in the files. Songs that keep their own art get it back as it was, just within the size limit.
   const maxArt = settings.get('art.maxSize', 2000)
-  const transport = deps.transport
-  const sourceArt = release.artwork?.file
-    ? await loadImage(release.artwork.file)
-    : release.artwork?.url
-      ? await fetchImage([release.artwork.url, ...(release.artwork.fallbackUrls ?? [])], transport, signal)
-      : null
-  const embeddedArt = pickEmbedded(prepared.map((p) => p.probe.picture))
-  let original: Image | null = sourceArt
-  if (!original || (isLoose && mbConfident)) {
-    const caa = ident?.coverArtUrls?.length && (mbConfident || !original) ? await fetchImage(ident.coverArtUrls, transport, signal) : null
-    original = await pickBest([original, caa, embeddedArt])
-  }
-  original ??= embeddedArt
   const embedArt = original ? await embeddable(original, maxArt).catch(() => original) : null
+  const kept = new Map<Prepared, Image>()
+  if (artChoice === 'keep') {
+    for (const p of ownArt.flatMap((o) => o.songs)) {
+      const own = p.probe.picture!
+      kept.set(p, await embeddable(own, maxArt).catch(() => own))
+    }
+  }
+  const artFor = (p: Prepared) => kept.get(p) ?? embedArt
 
   // 7. Loudness (on the source; ReplayGain differences vs. the transcode are negligible).
   const concurrency = Math.max(1, Math.min(cpus().length - 2, 8))
@@ -329,7 +433,7 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
       const out = join(workDir, `${n}.${ext}`)
       if (plan.kind === 'encode') await encode(p.src, out, plan.profile, fmt, signal)
       else await copyFile(p.src, out)
-      await writeTags(out, p.tags, { artwork: embedArt })
+      await writeTags(out, p.tags, { artwork: artFor(p) })
 
       // Lossless master to the archive.
       let archived: { where: 'archive' | 'pending'; rel: string } | null = null
@@ -346,7 +450,7 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
         const master = join(workDir, `${n}.master.flac`)
         if (fmt.codec === 'flac') await copyFile(p.src, master)
         else await toFlacMaster(p.src, master, signal)
-        await writeTags(master, p.tags, { artwork: embedArt })
+        await writeTags(master, p.tags, { artwork: artFor(p) })
         archived = await deps.archive.put(master, libRel.replace(/\.[^.]+$/, '.flac'))
         actions.push({ kind: 'archive', relPath: archived.rel, detail: { where: archived.where, title: p.tags.title } })
         summary.archived++
@@ -388,12 +492,12 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
         actions.push({
           kind: 'upgrade',
           relPath: finalRel,
-          detail: { title: p.tags.title, artist: p.tags.artist, quality, replaced: old.rel_path, oldQuality: old.source_quality },
+          detail: { key: p.key, title: p.tags.title, artist: p.tags.artist, quality, replaced: old.rel_path, oldQuality: old.source_quality },
           undo: { removeLibrary: finalRel, removeArchive: archived ?? undefined, restore, rekey },
         })
       } else {
         summary.added++
-        actions.push({ kind: 'add', relPath: finalRel, detail: { title: p.tags.title, artist: p.tags.artist, quality }, undo: { removeLibrary: finalRel, removeArchive: archived ?? undefined } })
+        actions.push({ kind: 'add', relPath: finalRel, detail: { key: p.key, title: p.tags.title, artist: p.tags.artist, quality }, undo: { removeLibrary: finalRel, removeArchive: archived ?? undefined } })
       }
     } catch (e) {
       if (e instanceof VideoArrived) {
@@ -412,7 +516,7 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
   if (signal?.aborted) throw new Error('cancelled')
 
   // 9. Original art + extras to the archive album folder.
-  if (albumRelDir && original && release.artwork?.archive !== false) {
+  if (albumRelDir && original && release.artwork?.archive !== false && todo.some((p) => !kept.has(p))) {
     const resized = !embedArt || embedArt.data !== original.data
     if (resized || settings.get('art.archiveOriginals', true)) {
       const r = await deps.archive.putBuffer(original.data, `${albumRelDir}/cover-original.${extForMime(original.mime)}`, workDir).catch(() => null)
@@ -440,6 +544,23 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
   progress(1, 'Done')
   return { status: 'done', reportId, summary }
 
+  /** The best cover for the whole album: the source's, else the Cover Art Archive's, else the files' most common one. */
+  async function albumCover(): Promise<Image | null> {
+    const { artwork } = release
+    const sourceArt = artwork?.file
+      ? await loadImage(artwork.file)
+      : artwork?.url
+        ? await fetchImage([artwork.url, ...(artwork.fallbackUrls ?? [])], deps.transport, signal)
+        : null
+    const embeddedArt = pickEmbedded(prepared.map((p) => p.probe.picture))
+    let best: Image | null = sourceArt
+    if (!best || (isLoose && mbConfident)) {
+      const caa = ident?.coverArtUrls?.length && (mbConfident || !best) ? await fetchImage(ident.coverArtUrls, deps.transport, signal) : null
+      best = await pickBest([best, caa, embeddedArt])
+    }
+    return best ?? embeddedArt
+  }
+
   function reportAndLedger(): void {
     deps.reports.save({ id: reportId, jobId: opts.jobId, title: release.title, source: release.source, summary, actions })
     for (const a of actions) {
@@ -447,6 +568,33 @@ export async function runPipeline(release: SourceRelease, deps: PipelineDeps, op
       library.deviceLog.append('ledger', { op: a.kind, rel: a.relPath, keys: release.releaseKeys, report: reportId, q: a.detail?.quality })
     }
   }
+}
+
+interface OwnArt {
+  image: Image
+  songs: Prepared[]
+}
+
+/** The songs whose own picture isn't the album cover, grouped by picture. */
+async function differentArt(tracks: Prepared[], cover: Image): Promise<OwnArt[]> {
+  const coverPrint = await artPrint(cover)
+  if (!coverPrint) return []
+  const groups: Array<OwnArt & { print: Buffer }> = []
+  for (const p of tracks) {
+    const image = p.probe.picture
+    if (!image || image.data.equals(cover.data)) continue
+    const same = groups.find((g) => g.image.data.equals(image.data))
+    if (same) {
+      same.songs.push(p)
+      continue
+    }
+    const print = await artPrint(image)
+    if (!print || sameArt(print, coverPrint)) continue
+    const alike = groups.find((g) => sameArt(g.print, print))
+    if (alike) alike.songs.push(p)
+    else groups.push({ image, songs: [p], print })
+  }
+  return groups
 }
 
 function pickEmbedded(pics: Array<{ data: Buffer; mime: string } | null>): Image | null {

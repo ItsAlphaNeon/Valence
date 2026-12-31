@@ -88,6 +88,8 @@ interface UiState {
   palette: boolean
   shortcuts: boolean
   onboarding: boolean
+  /** Imports with a question (songs the library already has, songs with different art); the first one's popup is open. */
+  duplicates: string[]
   navigate(r: Route, opts?: { replace?: boolean }): void
   goBack(): void
   goForward(): void
@@ -101,6 +103,9 @@ interface UiState {
   setShortcuts(open: boolean): void
   setOnboarding(open: boolean): void
   openGetInfo(ids: number[] | null): void
+  /** Opens a job's question popup, or lines it up behind the open one. */
+  askDuplicates(jobId: string): void
+  closeDuplicates(jobId: string): void
   toast(text: string, kind?: Toast['kind'], action?: Toast['action']): void
   dismiss(id: number): void
 }
@@ -164,6 +169,7 @@ export const useUi = create<UiState>((set, get) => ({
   palette: false,
   shortcuts: false,
   onboarding: false,
+  duplicates: [],
   navigate(r, opts) {
     const cur = get().route
     if (JSON.stringify(cur) === JSON.stringify(r)) return
@@ -214,6 +220,8 @@ export const useUi = create<UiState>((set, get) => ({
   setShortcuts: (open) => set({ shortcuts: open }),
   setOnboarding: (open) => set({ onboarding: open }),
   openGetInfo: (ids) => set({ getInfo: ids && ids.length ? ids : null }),
+  askDuplicates: (id) => set((s) => (s.duplicates.includes(id) ? s : { duplicates: [...s.duplicates, id] })),
+  closeDuplicates: (id) => set((s) => ({ duplicates: s.duplicates.filter((x) => x !== id) })),
   toast(text, kind = 'info', action) {
     const id = ++toastId
     set({ toasts: [...get().toasts.slice(-3), { id, text, kind, action }] })

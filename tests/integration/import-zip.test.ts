@@ -17,6 +17,7 @@ vi.mock('electron', () => ({
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { sandbox } from '../helpers/sandbox'
+import { answerDuplicates } from '../helpers/duplicates'
 import { genAudio } from '../helpers/audio'
 import { makeZip } from '../fixtures/bandcamp/helpers'
 import type { AppContext, SettingsStore, ValenceEnv } from '@main/context'
@@ -73,6 +74,7 @@ describe('zip imports (integration)', () => {
   async function importAndWait(paths: string[]) {
     const ids = await service.importPaths(paths)
     await service.queue.idle(50)
+    await answerDuplicates(service.queue)
     return ids.map((id) => service.queue.get(id)!)
   }
 
@@ -181,6 +183,9 @@ describe('zip imports (integration)', () => {
     expect(ids).toHaveLength(1)
     expect(problems).toEqual([expect.stringMatching(/broken\.zip/)])
     await service.queue.idle(50)
+    // Its songs are in the library, so it waits for an answer with its files in place.
+    expect(tempDirs()).toHaveLength(1)
+    await answerDuplicates(service.queue)
     expect(tempDirs()).toEqual([])
   })
 
@@ -190,6 +195,7 @@ describe('zip imports (integration)', () => {
     const ids = await service.inbox.sweep()
     expect(ids).toHaveLength(2)
     await service.queue.idle(50)
+    await answerDuplicates(service.queue)
     expect(existsSync(inboxZip)).toBe(false)
     expect(existsSync(join(env.inboxDir, 'Imported', 'Two Albums.zip'))).toBe(true)
     expect(tempDirs()).toEqual([])

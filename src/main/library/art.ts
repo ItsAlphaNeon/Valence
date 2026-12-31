@@ -11,6 +11,7 @@ import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import sharp from 'sharp'
 import type { DB } from '@main/db/db'
 import type { ArtOriginal } from '@shared/ipc/library'
+import { artPrint, loadImage, sameArt } from '@main/media/artwork'
 import { probeFile } from '@main/tags/read'
 import { runFfmpeg } from '@main/media/ffmpeg'
 import { toAbs } from './organizer'
@@ -88,14 +89,26 @@ export class ArtCache {
     return null
   }
 
-  /** Best full-resolution cover for an album: the archived original, else the embedded picture. */
-  originalFor(albumId: number): ArtOriginal | null {
+  /**
+   * Best full-resolution version of an album's cover: the archived original, else the embedded picture.
+   * With `hash`, of that picture: a song with its own art gets that, not the album's archived cover.
+   */
+  async originalFor(albumId: number, hash?: string | null): Promise<ArtOriginal | null> {
     const id = Math.floor(Number(albumId))
     if (!Number.isFinite(id)) return null
     const archived = this.archivedCover(id)
-    if (archived) return { url: `${ART_SCHEME}://original/${id}?v=${archived.mtimeMs}`, source: 'archive' }
+    if (archived && (!hash || (await this.isArt(archived.path, hash)))) return { url: `${ART_SCHEME}://original/${id}?v=${archived.mtimeMs}`, source: 'archive' }
+    if (hash) return { url: artUrl(hash, 0)!, source: 'embedded' }
     const a = this.db.prepare('SELECT art_hash FROM albums WHERE id = ?').get(id) as { art_hash: string | null } | undefined
     return a?.art_hash ? { url: artUrl(a.art_hash, 0)!, source: 'embedded' } : null
+  }
+
+  /** Whether an image file is the picture with this hash (any size). True when either can't be read. */
+  private async isArt(file: string, hash: string): Promise<boolean> {
+    const [a, b] = await Promise.all([loadImage(file), this.fullSize(hash).catch(() => null)])
+    if (!a || !b || a.data.equals(b.data)) return true
+    const [pa, pb] = await Promise.all([artPrint(a), artPrint(b)])
+    return !pa || !pb || sameArt(pa, pb)
   }
 
   async original(hash: string): Promise<{ data: Buffer; mime: string } | null> {

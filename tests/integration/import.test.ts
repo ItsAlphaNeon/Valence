@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import sharp from 'sharp'
 import { sandbox } from '../helpers/sandbox'
+import { answerDuplicates } from '../helpers/duplicates'
 import { genAudio, genImage } from '../helpers/audio'
 import type { AppContext, SettingsStore, ValenceEnv } from '@main/context'
 import { LibraryService } from '@main/library/service'
@@ -77,6 +78,7 @@ describe('import pipeline (integration)', () => {
   async function importAndWait(paths: string[]) {
     const ids = enqueueLoose(queue, await planLooseImport(paths))
     await queue.idle(50)
+    await answerDuplicates(queue)
     return ids.map((id) => queue.get(id)!)
   }
 

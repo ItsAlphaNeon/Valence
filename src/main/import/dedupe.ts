@@ -5,10 +5,11 @@
 import { randomUUID } from 'node:crypto'
 import type { TrackTags, AudioFormat } from '@shared/types'
 import { decodeSourceQuality, isUpgrade, type QualityInfo } from '@shared/quality'
-import { matchKey } from '@shared/sanitize'
+import { isInstrumental, matchKey } from '@shared/sanitize'
 import { primaryArtist } from '@shared/artist-credit'
 import type { DB } from '@main/db/db'
 import { looseTitleKey } from '@main/library/lookup'
+import { otherEdition } from '@main/library/editions'
 
 export interface ExistingTrack {
   id: number
@@ -27,9 +28,12 @@ export interface ExistingTrack {
   title: string
   owner_device: string | null
   rating: number
+  explicit: number
+  tidal_track_id: string | null
+  bandcamp_track_id: string | null
 }
 
-const COLS = 'id, rel_path, valence_id, source_quality, lossless, codec, bitrate, sample_rate, bit_depth, duration_ms, album, album_artist, artist, title, owner_device, rating'
+const COLS = 'id, rel_path, valence_id, source_quality, lossless, codec, bitrate, sample_rate, bit_depth, duration_ms, album, album_artist, artist, title, owner_device, rating, explicit, tidal_track_id, bandcamp_track_id'
 
 export function existingQuality(t: ExistingTrack): QualityInfo {
   return decodeSourceQuality(t.source_quality) ?? { lossless: !!t.lossless, codec: t.codec ?? undefined, bitrate: t.bitrate, sampleRate: t.sample_rate, bitDepth: t.bit_depth }
@@ -82,30 +86,43 @@ export function findExisting(db: DB, tags: TrackTags, durationMs: number): Exist
     const r = one('bandcamp_track_id = ?', tags.bandcamp_track_id)
     if (r) return r
   }
-  if (tags.musicbrainz_trackid) {
-    const r = one('mb_track_id = ?', tags.musicbrainz_trackid)
-    if (r) return r
+  // From here on a match is an inference. An instrumental and its original can carry the same
+  // MusicBrainz ids (older versions matched one to the other) or ISRC, but neither is a copy of the other.
+  const instrumental = isInstrumental(tags.title, tags.album)
+  const sameCut = (t: ExistingTrack) => sameLength(t) && isInstrumental(t.title, t.album) === instrumental
+  // With both a clean and an explicit copy in the library, the one of the same edition is the match.
+  return search((t) => sameCut(t) && !otherEdition(tags, t)) ?? search(sameCut)
+
+  function search(fits: (t: ExistingTrack) => boolean): ExistingTrack | null {
+    if (tags.musicbrainz_trackid) {
+      const r = many('mb_track_id = ?', tags.musicbrainz_trackid).find(fits)
+      if (r) return r
+    }
+    if (tags.musicbrainz_recordingid && tags.musicbrainz_releasegroupid) {
+      const r = many('mb_recording_id = ? AND mb_release_group_id = ?', tags.musicbrainz_recordingid, tags.musicbrainz_releasegroupid).find(fits)
+      if (r) return r
+    }
+    const album = tags.album ?? ''
+    if (tags.isrc) {
+      const r = many('isrc = ?', tags.isrc.toUpperCase()).find((t) => sameAlbum(t.album, album) && fits(t))
+      if (r) return r
+    }
+    const title = matchKey(tags.title)
+    if (!title) return null
+    const artist = tags.artist ?? tags.albumartist ?? ''
+    return (
+      many('match_title = ?', title).find(
+        (t) =>
+          sameAlbum(t.album, album) &&
+          (sameArtist(t.artist, artist) || sameArtist(t.album_artist, tags.albumartist ?? artist)) &&
+          fits(t),
+      ) ?? null
+    )
   }
-  if (tags.musicbrainz_recordingid && tags.musicbrainz_releasegroupid) {
-    const r = one('mb_recording_id = ? AND mb_release_group_id = ?', tags.musicbrainz_recordingid, tags.musicbrainz_releasegroupid)
-    if (r) return r
-  }
-  const album = tags.album ?? ''
-  if (tags.isrc) {
-    const r = many('isrc = ?', tags.isrc.toUpperCase()).find((t) => sameAlbum(t.album, album) && sameLength(t))
-    if (r) return r
-  }
-  const title = matchKey(tags.title)
-  if (!title) return null
-  const artist = tags.artist ?? tags.albumartist ?? ''
-  return (
-    many('match_title = ?', title).find(
-      (t) =>
-        sameAlbum(t.album, album) &&
-        (sameArtist(t.artist, artist) || sameArtist(t.album_artist, tags.albumartist ?? artist)) &&
-        sameLength(t),
-    ) ?? null
-  )
+}
+
+export function findByPath(db: DB, relPath: string): ExistingTrack | null {
+  return (db.prepare(`SELECT ${COLS} FROM tracks WHERE rel_path = ?`).get(relPath) as ExistingTrack | undefined) ?? null
 }
 
 /** Any library copy of a YouTube video, whatever its length or quality. */

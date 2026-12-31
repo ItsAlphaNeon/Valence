@@ -172,8 +172,9 @@ export class Indexer {
         disc_total = (SELECT max(coalesce(disc_total, disc_no)) FROM tracks WHERE album_id = @id),
         compilation = (SELECT max(compilation) FROM tracks WHERE album_id = @id),
         hq_rip = (SELECT max(hq_rip) FROM tracks WHERE album_id = @id),
+        -- Songs can have their own art: the cover is the picture most of them share, else the first song's.
         art_hash = (SELECT art_hash FROM tracks WHERE album_id = @id AND art_hash IS NOT NULL
-                    ORDER BY coalesce(disc_no, 1), coalesce(track_no, 999) LIMIT 1),
+                    GROUP BY art_hash ORDER BY count(*) DESC, min(coalesce(disc_no, 1) * 10000 + coalesce(track_no, 999)) LIMIT 1),
         mb_release_id = (SELECT max(mb_release_id) FROM tracks WHERE album_id = @id),
         tidal_album_id = (SELECT max(tidal_album_id) FROM tracks WHERE album_id = @id),
         bandcamp_item_id = (SELECT max(bandcamp_item_id) FROM tracks WHERE album_id = @id),

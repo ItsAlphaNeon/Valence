@@ -205,6 +205,7 @@ export function toBadgeQueryTrack(t: TidalTrack, album?: Pick<TidalAlbum, 'title
     title: fullTitle(t.title, t.version),
     album: album ? fullTitle(album.title, album.version) : t.album ? fullTitle(t.album.title, t.album.version) : undefined,
     durationMs: t.duration ? Math.round(t.duration * 1000) : undefined,
+    explicit: typeof t.explicit === 'boolean' ? t.explicit : undefined,
   }
 }
 
@@ -215,6 +216,7 @@ export function toBadgeQueryAlbum(a: TidalAlbum, tracks?: TidalTrack[]): BadgeQu
     albumArtist: mapAlbumTags(a).albumartist,
     title: fullTitle(a.title, a.version),
     trackCount: tracks?.length ?? a.numberOfTracks,
+    explicit: typeof a.explicit === 'boolean' ? a.explicit : undefined,
     tracks: tracks?.map((t) => toBadgeQueryTrack(t, a)),
   }
 }

@@ -72,6 +72,30 @@ export function matchKey(s: string | undefined | null): string {
     .trim()
 }
 
+const INSTRUMENTAL = /\b(?:instrumentals?|karaoke|off[- ]?vocals?)\b|[([]\s*inst\.?\s*[)\]]/i
+
+/** True when any of these titles names a version without vocals: "X (Instrumental)", "X (Off Vocal)", "X [Inst.]". */
+export function isInstrumental(...titles: Array<string | undefined | null>): boolean {
+  return titles.some((t) => !!t && INSTRUMENTAL.test(t))
+}
+
+const EDITION = /[([]\s*(clean|explicit)(?:\s+(?:version|edition|edit|album|lyrics))?\s*[)\]]/i
+
+/** The edition a title names: "X (Clean)" → false, "X [Explicit Version]" → true, otherwise undefined. */
+export function namedEdition(...titles: Array<string | undefined | null>): boolean | undefined {
+  for (const t of titles) {
+    const m = t && EDITION.exec(t)
+    if (m) return m[1].toLowerCase() === 'explicit'
+  }
+  return undefined
+}
+
+/** "Album" + "Clean" → "Album (Clean)", unless the title already says so. */
+export function withVersion(album: string, version: string): string {
+  const brackets = album.match(/[([][^)\]]*[)\]]/g) ?? []
+  return brackets.some((b) => b.toLowerCase().includes(version.toLowerCase())) ? album : `${album} (${version})`
+}
+
 /** Top-level library folder names reserved for Valence, the phone, or other music apps. */
 const RESERVED_TOP_LEVEL = new Set(
   ['playlists', '.valence', 'music', 'itunes', 'garageband', 'audio music apps', 'logic', 'podcasts', 'android', 'lost.dir'].map(foldKey),

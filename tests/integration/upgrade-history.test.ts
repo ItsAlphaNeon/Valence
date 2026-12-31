@@ -16,6 +16,7 @@ vi.mock('electron', () => ({
 import { copyFileSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { sandbox } from '../helpers/sandbox'
+import { answerDuplicates } from '../helpers/duplicates'
 import { genAudio } from '../helpers/audio'
 import type { AppContext, SettingsStore, ValenceEnv } from '@main/context'
 import { LibraryService } from '@main/library/service'
@@ -63,6 +64,7 @@ describe('upgrading a track keeps its history (integration)', () => {
   async function importAndWait(path: string) {
     const [id] = enqueueLoose(queue, await planLooseImport([path]))
     await queue.idle(50)
+    await answerDuplicates(queue)
     const job = queue.get(id)!
     expect(job.status, job.error ?? '').toBe('done')
     return reports.get(job.reportId!)!

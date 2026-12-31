@@ -73,6 +73,53 @@ export async function embeddable(img: Image, maxSize = 2000, quality = 90): Prom
   return { data, mime: 'image/jpeg' }
 }
 
+const PRINT = 32
+
+/** A tiny RGB copy of a picture for sameArt(); null when it can't be read. */
+export async function artPrint(img: Image): Promise<Buffer | null> {
+  try {
+    return await sharp(img.data).rotate().flatten({ background: '#ffffff' }).toColourspace('srgb').resize(PRINT, PRINT, { fit: 'fill' }).removeAlpha().raw().toBuffer()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether two pictures are the same art. Another size or a re-encode is; a different picture isn't,
+ * nor is the same cover with something changed on it (a few clearly different spots are enough).
+ */
+export function sameArt(a: Buffer, b: Buffer): boolean {
+  if (a.length !== b.length) return false
+  const px = PRINT * PRINT
+  const ch = a.length / px
+  let sum = 0
+  let spots = 0
+  for (let i = 0; i < a.length; i += ch) {
+    let max = 0
+    for (let c = 0; c < ch; c++) {
+      const d = Math.abs(a[i + c] - b[i + c])
+      sum += d
+      if (d > max) max = d
+    }
+    if (max > 48) spots++
+  }
+  return sum / a.length <= 10 && spots <= px * 0.02
+}
+
+/** How far apart two prints are overall: the mean difference per channel, 0–255. */
+export function artDistance(a: Buffer, b: Buffer): number {
+  if (a.length !== b.length) return 255
+  let sum = 0
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i])
+  return sum / a.length
+}
+
+/** Small preview as a data: URL, for questions about an import whose files the UI can't reach. */
+export async function previewUrl(img: Image, size = 176): Promise<string> {
+  const data = await sharp(img.data).rotate().flatten({ background: '#ffffff' }).resize(size, size, { fit: 'cover' }).jpeg({ quality: 70, mozjpeg: true }).toBuffer()
+  return `data:image/jpeg;base64,${data.toString('base64')}`
+}
+
 /** Picks the best of several candidate images (largest pixel area, square-ish preferred). */
 export async function pickBest(images: Array<Image | null | undefined>): Promise<Image | null> {
   let best: { img: Image; score: number } | null = null

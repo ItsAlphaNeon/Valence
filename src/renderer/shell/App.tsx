@@ -35,6 +35,7 @@ import { NowPlayingBackdrop, NowPlayingView, SearchView } from '../views/library
 import { GetInfo } from '../views/library/GetInfo'
 import { SettingsView } from '../views/settings/SettingsView'
 import { ImportView } from '../views/import/ImportView'
+import { DuplicatesHost } from '../views/import/DuplicatesPrompt'
 import { TidalView } from '../views/tidal/TidalView'
 import { BandcampView } from '../views/bandcamp/BandcampView'
 import { GameView, RipsView } from '../views/rips/RipsView'
@@ -404,6 +405,7 @@ export function App() {
         <PlayerBar />
       </div>
       <GetInfo />
+      <DuplicatesHost />
       <ArtViewer />
       <CommandPalette />
       <ShortcutsOverlay />

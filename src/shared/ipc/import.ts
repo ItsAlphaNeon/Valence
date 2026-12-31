@@ -16,7 +16,7 @@ export const IMPORT = {
   pausedSources: 'import:pausedSources',
   pauseSource: 'import:pauseSource',
   resumeSource: 'import:resumeSource',
-  /** (jobId, { releaseId } | { asIs: true }) */
+  /** (jobId, { releaseId } | { asIs: true } | { duplicates?: DuplicateChoice, art?: ArtChoice }) */
   resolveReview: 'import:resolveReview',
   /** ({ artist?, album?, barcode? }) → ReleaseCandidate[] for the Review view's manual search. */
   searchReleases: 'import:searchReleases',
@@ -69,12 +69,66 @@ export interface TrackLookupResult {
   changes: Array<{ id: number; title: string; patch: Record<string, unknown> }>
 }
 
+/** What to do with an incoming song the library already has. */
+export type DuplicateAction = 'skip' | 'replace' | 'keepBoth'
+
+export interface DuplicateTrack {
+  /** Identifies the file across re-runs of the job. */
+  key: string
+  title: string
+  artist: string
+  album: string
+  durationMs: number
+  /** Encoded source quality ("lossless:16:44100"). */
+  quality: string
+  /** true = explicit, false = clean, absent = unknown. */
+  explicit?: boolean
+  existing: { relPath: string; album: string; durationMs: number; quality: string; explicit?: boolean }
+  /** What the popup starts on. */
+  suggested: DuplicateAction
+}
+
+export interface DuplicateReview {
+  tracks: DuplicateTrack[]
+  /** Readable files in the import, already in the library or not. */
+  files: number
+  /** Version name to suggest ("Clean", "Explicit") when the copies are different editions. */
+  version?: string
+}
+
+export interface DuplicateChoice {
+  picks: Record<string, DuplicateAction>
+  /** Added to the album title of every song the import adds, so a second edition is an album of its own. */
+  version?: string
+}
+
+/** 'keep' = songs keep the art in their files; 'cover' = every song gets the album cover. */
+export type ArtChoice = 'keep' | 'cover'
+
+/** Songs whose own art isn't the album cover the import would give them. Pictures are data: URLs. */
+export interface ArtReview {
+  cover: string
+  /** One entry per different picture. Keys match DuplicateTrack.key. */
+  pictures: Array<{ image: string; songs: Array<{ key: string; title: string }> }>
+}
+
+export interface ReviewChoice {
+  releaseId?: string
+  asIs?: boolean
+  duplicates?: DuplicateChoice
+  art?: ArtChoice
+}
+
 export interface JobReview {
   status: 'review' | 'unmatched'
   score: number
   candidates: ReviewCandidate[]
   tracks: Array<{ index: number; title: string; artist: string; album: string; durationMs: number; relPath?: string }>
-  choice?: { releaseId?: string; asIs?: boolean }
+  /** Set when the import waits on what to do with songs the library already has, not on which release it is. */
+  duplicates?: DuplicateReview
+  /** Set when the import waits on whether songs keep their own art. Can come together with `duplicates`. */
+  art?: ArtReview
+  choice?: ReviewChoice
 }
 
 export interface JobInfo {

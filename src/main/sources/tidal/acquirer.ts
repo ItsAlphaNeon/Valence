@@ -54,7 +54,9 @@ export async function acquire(job: TidalJob, actx: AcquireContext, deps: Acquire
     albumTracks = await api.albumTracks(job.id, signal)
     wanted = albumTracks
     if (job.onlyMissing && wanted.length) {
-      const have = deps.library().matchTracks(wanted.map((t) => toBadgeQueryTrack(t, album)))
+      const lib = deps.library()
+      const queries = wanted.map((t) => toBadgeQueryTrack(t, album))
+      const have = lib.matchAlbum?.(queries) ?? lib.matchTracks(queries)
       wanted = wanted.filter((_, i) => !have[i])
       if (!wanted.length) throw new SourceError('Every track of this album is already in the library', 'unavailable')
     }

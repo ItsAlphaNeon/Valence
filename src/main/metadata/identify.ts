@@ -1,12 +1,13 @@
 // Release identification: MBIDs → barcode → ISRC intersection → AcoustID → text search, then score.
 
 import type { SourceKind, TrackTags } from '@shared/types'
+import { isInstrumental } from '@shared/sanitize'
 import type { Logger } from '../context'
 import type { AcoustidMatch, Fingerprint } from './acoustid'
 import { cleanTitle } from './heuristics'
 import { albumTagsFromRelease, coverArtUrls, releaseTrackCount, toCandidate, trackTagsFromRelease, type ReleaseCandidate } from './mapping'
 import { VA_ID, creditIds, creditNames, creditString, type MbClient, type MbRecording, type MbRelease } from './musicbrainz'
-import { buildQuery, classify, preScore, releasePref, scoreRelease, trackSim, type Query, type Scored } from './scoring'
+import { buildQuery, classify, preScore, releasePref, scoreRelease, trackSim, vocalsDiffer, type Query, type Scored } from './scoring'
 import { albumSim, artistSim, durSim, stripEdition, stripFeat, titleSim } from './util'
 
 export interface IdentifyTrackInput {
@@ -254,9 +255,10 @@ async function recordingCandidates(deps: IdentifyDeps, q: Query, input: Identify
   const title = tags.title ? cleanTitle(tags.title).title : undefined
   const out: RecCand[] = []
   const has = () => out.some((c) => c.accepted)
+  const otherCut = (rec: MbRecording) => !!rec.title && vocalsDiffer(tags, rec.title, isInstrumental(rec.title, rec.disambiguation))
   if (tags.musicbrainz_recordingid) {
     const rec = await safe(deps, 'recording lookup', () => deps.mb.recording(tags.musicbrainz_recordingid!, signal), null, signal)
-    if (rec) out.push({ rec, conf: 1, accepted: true, origin: 'mbid' })
+    if (rec && !otherCut(rec)) out.push({ rec, conf: 1, accepted: true, origin: 'mbid' })
   }
   if (!has() && tags.isrc) {
     const recs = await safe(deps, 'isrc search', () => deps.mb.recordingsByIsrc(tags.isrc!, signal), [] as MbRecording[], signal)
@@ -276,7 +278,7 @@ async function recordingCandidates(deps: IdentifyDeps, q: Query, input: Identify
         if (accepted && !m.releases.some((r) => r['release-group']?.['primary-type'])) {
           rec = (await safe(deps, 'recording lookup', () => deps.mb.recording(m.recordingId, signal), null, signal)) ?? rec
         }
-        out.push({ rec, conf: m.score, accepted, origin: 'acoustid' })
+        if (!otherCut(rec)) out.push({ rec, conf: m.score, accepted, origin: 'acoustid' })
       }
     }
   }
@@ -284,6 +286,7 @@ async function recordingCandidates(deps: IdentifyDeps, q: Query, input: Identify
     const query = stripFeat(title) || title
     const recs = await safe(deps, 'recording search', () => deps.mb.searchRecordings(query, tags.artist, 15, signal), [] as MbRecording[], signal)
     for (const rec of recs) {
+      if (otherCut(rec)) continue
       const ts = titleSim(title, rec.title)
       const as = tags.artist ? artistSim(tags.artist, creditString(rec['artist-credit']), tags.artists, creditNames(rec['artist-credit'])) : 0
       const delta = t.durationMs && rec.length ? Math.abs(t.durationMs - rec.length) : Infinity

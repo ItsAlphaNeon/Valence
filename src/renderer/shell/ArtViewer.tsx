@@ -39,7 +39,7 @@ function Viewer() {
     let live = true
     const fallback = art.url ?? artUrl(art.hash, 0) ?? null
     if (art.albumId != null)
-      void invoke<ArtOriginal | null>(LIB.artOriginal, art.albumId)
+      void invoke<ArtOriginal | null>(LIB.artOriginal, art.albumId, art.hash)
         .catch(() => null)
         .then((o) => {
           if (!live) return

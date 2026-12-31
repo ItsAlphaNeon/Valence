@@ -7,7 +7,7 @@ import type { AppContext } from '@main/context'
 import type { LibraryService } from '@main/library/service'
 import { handle } from '@main/ipc'
 import { createMetadataService, fileCache, type MetadataService } from '@main/metadata'
-import { IMPORT } from '@shared/ipc/import'
+import { IMPORT, type ReviewChoice } from '@shared/ipc/import'
 import { Archive } from './archive'
 import { Reports } from './report'
 import { runPipeline } from './pipeline'
@@ -146,7 +146,7 @@ export class ImportService {
     handle(IMPORT.pausedSources, () => q.pausedSources())
     handle(IMPORT.pauseSource, (s: string) => q.pauseSource(s, 'Paused by you'))
     handle(IMPORT.resumeSource, (s: string) => q.resumeSource(s))
-    handle(IMPORT.resolveReview, (id: string, choice: { releaseId?: string; asIs?: boolean }) => q.resolveReview(id, choice))
+    handle(IMPORT.resolveReview, (id: string, choice: ReviewChoice) => q.resolveReview(id, choice))
     handle(IMPORT.searchReleases, (query: { artist?: string; album?: string; barcode?: string }) => this.metadata.searchReleases(query))
     handle(IMPORT.lookupTracks, async (ids: number[], releaseId?: string) => {
       const rows = tracksByIds(this.library.db, ids.slice(0, 200))

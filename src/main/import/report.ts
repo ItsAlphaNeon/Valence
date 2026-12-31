@@ -100,6 +100,17 @@ export class Reports {
     return { id: r.id, jobId: r.job_id, title: r.title, source: r.source, createdAt: r.created_at, summary: JSON.parse(r.summary_json), actions, undoneAt: r.undone_at }
   }
 
+  /** Library paths a job's imports put there and still stand, by source file key (for retries). */
+  importedBy(jobId: string): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(a.detail_json, '$.key') k, a.rel_path p FROM import_actions a JOIN import_reports r ON r.id = a.report_id
+         WHERE r.job_id = ? AND r.undone_at IS NULL AND a.kind IN ('add', 'upgrade') ORDER BY a.id`,
+      )
+      .all(jobId) as Array<{ k: string | null; p: string | null }>
+    return new Map(rows.filter((r) => r.k && r.p).map((r) => [r.k!, r.p!]))
+  }
+
   /**
    * Reverts a report: trashes the files it added (library + archive) and restores replaced files.
    * Returns library-relative paths that changed (to re-index).

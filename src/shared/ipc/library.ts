@@ -45,7 +45,7 @@ export const LIB = {
   ripGames: 'library:ripGames',
   /** (seedTrackIds: number[], excludeIds: number[], n: number) → number[] track ids (main library), for autoplay. */
   similar: 'library:similar',
-  /** (albumId) → ArtOriginal | null: the archived cover-original if there is one, else the full-size embedded art. */
+  /** (albumId, artHash?) → ArtOriginal | null: the archived cover-original if there is one (and it is that art), else the full-size embedded art. */
   artOriginal: 'library:artOriginal',
   /**
    * broadcast: library contents changed

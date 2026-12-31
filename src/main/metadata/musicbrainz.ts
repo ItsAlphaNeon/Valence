@@ -27,7 +27,7 @@ export interface MbTrack {
   title: string
   length?: number | null
   'artist-credit'?: MbArtistCredit[]
-  recording?: { id: string; title?: string; length?: number | null; isrcs?: string[]; 'artist-credit'?: MbArtistCredit[]; video?: boolean }
+  recording?: { id: string; title?: string; disambiguation?: string; length?: number | null; isrcs?: string[]; 'artist-credit'?: MbArtistCredit[]; video?: boolean }
 }
 export interface MbMedium { position: number; format?: string | null; title?: string; 'track-count': number; 'track-offset'?: number; tracks?: MbTrack[]; track?: MbTrack[] }
 export interface MbRelease {

@@ -1,13 +1,15 @@
-// Needs Review: loose imports MusicBrainz couldn't match confidently. Pick a release, search for one,
-// or import with the files' own tags.
+// Needs Review: loose imports MusicBrainz couldn't match confidently (pick a release, search for one,
+// or import with the files' own tags), imports of songs the library already has, and
+// albums whose songs have different art.
 
 import { useMemo, useState } from 'react'
 import { cx, duration, plural } from '../../lib/format'
 import { useLib } from '../../state/library'
-import { toast } from '../../state/ui'
+import { toast, useUi } from '../../state/ui'
 import { IMPORT, type JobInfo, type JobReview, type ReviewCandidate } from '@shared/ipc/import'
 import { Button, Empty, Spinner } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { ArtTiles } from './DuplicatesPrompt'
 import { attempt, pct, run, scoreKind, sourceLabel } from './common'
 
 function mostCommon(xs: string[]): string {
@@ -198,6 +200,53 @@ function ReviewDetail({ job, review }: { job: JobInfo; review: JobReview }) {
   )
 }
 
+function QuestionDetail({ job, review: { duplicates: dups, art } }: { job: JobInfo; review: JobReview }) {
+  return (
+    <div className="imp-review-detail">
+      <div className="imp-review-head">
+        <div className="grow">
+          <h2 className="imp-review-title">{job.title}</h2>
+          <div className="imp-review-meta">
+            <span className="chip imp-src">{sourceLabel(job.source)}</span>
+            {dups && <span>{plural(dups.files, 'song')}</span>}
+            {dups && <span className="chip warn">{dups.tracks.length} already in library</span>}
+            {art && <span className="chip warn">Different art</span>}
+          </div>
+        </div>
+      </div>
+      {dups && (
+        <section className="card imp-panel">
+          <h3>Already in your library</h3>
+          <div className="imp-files" role="table">
+            {dups.tracks.map((t, i) => (
+              <div key={t.key} className="imp-file imp-dup-file" role="row">
+                <span className="faint tnum">{i + 1}</span>
+                <span className="ellipsis">{t.title}</span>
+                <span className="muted ellipsis" title={t.existing.relPath}>
+                  {t.existing.relPath}
+                </span>
+                <span className="faint tnum imp-file-time">{duration(t.durationMs)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {art && (
+        <section className="card imp-panel">
+          <h3>Songs have different art</h3>
+          <ArtTiles art={art} />
+        </section>
+      )}
+      <div className="imp-review-bar pop">
+        <span className="grow imp-review-bar-text">{dups ? 'Skip these songs, replace your copies, or keep both.' : 'Keep each song’s own art, or use the album cover for all of them.'}</span>
+        <Button kind="primary" onClick={() => useUi.getState().askDuplicates(job.id)}>
+          {dups ? 'Choose What to Keep…' : 'Choose Art…'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function ReviewTab() {
   const jobs = useLib((s) => s.jobs)
   const review = useMemo(() => jobs.filter((j) => j.status === 'review' && j.review).sort((a, b) => a.createdAt - b.createdAt), [jobs])
@@ -207,7 +256,7 @@ export function ReviewTab() {
   if (!cur) {
     return (
       <Empty icon="check" title="Nothing needs review">
-        <span>When Valence can’t confidently match an import to a MusicBrainz release, it waits here for you to pick the right one.</span>
+        <span>When Valence can’t confidently match an import to a MusicBrainz release, your library already has its songs, or its songs have different art, it waits here for you to decide.</span>
       </Empty>
     )
   }
@@ -220,13 +269,17 @@ export function ReviewTab() {
             <button key={j.id} className={cx('imp-review-item', j.id === cur.id && 'on')} onClick={() => setSel(j.id)}>
               <span className="list-title">{j.title}</span>
               <span className="list-sub">
-                {plural(j.review!.tracks.length, 'file')} · {j.review!.status === 'unmatched' ? 'no match' : `best ${pct(j.review!.score)}`}
+                {j.review!.duplicates
+                  ? `${plural(j.review!.duplicates.files, 'song')} · ${j.review!.duplicates.tracks.length} already in library`
+                  : j.review!.art
+                    ? 'Songs have different art'
+                    : `${plural(j.review!.tracks.length, 'file')} · ${j.review!.status === 'unmatched' ? 'no match' : `best ${pct(j.review!.score)}`}`}
               </span>
             </button>
           ))}
         </nav>
       )}
-      <ReviewDetail key={cur.id} job={cur} review={cur.review!} />
+      {cur.review!.duplicates || cur.review!.art ? <QuestionDetail key={cur.id} job={cur} review={cur.review!} /> : <ReviewDetail key={cur.id} job={cur} review={cur.review!} />}
     </div>
   )
 }

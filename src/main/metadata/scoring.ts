@@ -2,7 +2,7 @@
 
 import type { SourceKind, TrackTags } from '@shared/types'
 import { isVariousArtists } from '@shared/artist-credit'
-import { matchKey } from '@shared/sanitize'
+import { isInstrumental, matchKey } from '@shared/sanitize'
 import { cleanTitle } from './heuristics'
 import { flattenRelease, releaseTrackCount, type FlatTrack } from './mapping'
 import { VA_ID, creditIds, creditNames, creditString, type MbRelease } from './musicbrainz'
@@ -81,12 +81,25 @@ export function idMatch(tags: TrackTags, ft: FlatTrack): boolean {
   return !!tags.isrc && ft.isrcs.includes(tags.isrc.toUpperCase())
 }
 
-/** 0.45·title + 0.25·duration + 0.15·artist + 0.15·position; ≥ 0.95 on ISRC / recording id match. */
+/**
+ * One is an instrumental and the other isn't. Their titles and lengths are nearly the same, so without
+ * this one takes the other's ids. `marked`: MusicBrainz says so anywhere, not just in `title`.
+ */
+export function vocalsDiffer(tags: TrackTags, title: string, marked: boolean): boolean {
+  return isInstrumental(tags.title, tags.album) ? !marked : isInstrumental(title)
+}
+
+/**
+ * 0.45·title + 0.25·duration + 0.15·artist + 0.15·position; ≥ 0.95 on ISRC / recording id match.
+ * An instrumental and its original stay below ASSIGN_FLOOR unless they share an ISRC.
+ */
 export function trackSim(t: QueryTrack, ft: FlatTrack): number {
   const title = t.tags.title ? titleSim(cleanTitle(t.tags.title).title, ft.title) : 0
   const dur = durSim(t.durationMs, ft.lengthMs)
   const art = t.tags.artist ? artistSim(t.tags.artist, ft.credit, t.tags.artists, ft.names) : 0.5
   const s = 0.45 * title + 0.25 * dur + 0.15 * art + 0.15 * posSim(t.tags, ft)
+  const sameIsrc = !!t.tags.isrc && ft.isrcs.includes(t.tags.isrc.toUpperCase())
+  if (!sameIsrc && vocalsDiffer(t.tags, ft.title, ft.instrumental)) return Math.min(s, 0.3)
   return idMatch(t.tags, ft) || (!!ft.recordingId && !!t.acoustid?.includes(ft.recordingId)) ? Math.max(s, 0.95) : s
 }
 

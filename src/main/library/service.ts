@@ -525,7 +525,7 @@ export class LibraryService {
     handle(LIB.similar, (seedTrackIds: number[], excludeIds: number[], n: number) =>
       similarTracks(db, Array.isArray(seedTrackIds) ? seedTrackIds : [], Array.isArray(excludeIds) ? excludeIds : [], n ?? 20),
     )
-    handle(LIB.artOriginal, (albumId: number) => this.art.originalFor(albumId))
+    handle(LIB.artOriginal, (albumId: number, hash?: string | null) => this.art.originalFor(albumId, hash))
   }
 
   private relPaths(trackIds: number[]): string[] {

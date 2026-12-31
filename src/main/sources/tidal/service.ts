@@ -74,8 +74,12 @@ export function createTidalService(deps: TidalServiceDeps) {
     return list.map((a, i) => albumSummary(a, badges[i], albumQueue(a, k)))
   }
 
-  function tracks(list: TidalTrack[], album?: TidalAlbum) {
-    const have = list.length ? ctx.library.matchTracks(list.map((t) => toBadgeQueryTrack(t, album))) : []
+  /** In a playlist either edition of a song will do, so owning the explicit one covers the clean one. */
+  const anyEdition = (t: TidalTrack) => ({ ...toBadgeQueryTrack(t), explicit: undefined })
+
+  function tracks(list: TidalTrack[], album?: TidalAlbum, query = (t: TidalTrack) => toBadgeQueryTrack(t, album)) {
+    const queries = list.map(query)
+    const have = !list.length ? [] : ((album && ctx.library.matchAlbum?.(queries)) ?? ctx.library.matchTracks(queries))
     const k = keys()
     return { have, items: list.map((t, i) => trackSummary(t, !!have[i], trackQueue(t, k))) }
   }
@@ -157,7 +161,7 @@ export function createTidalService(deps: TidalServiceDeps) {
     async playlist(uuid: string): Promise<TidalPlaylistDetail> {
       const pid = playlistId(uuid)
       const [pl, list] = await Promise.all([api.playlist(pid), api.playlistTracks(pid)])
-      const t = tracks(list)
+      const t = tracks(list, undefined, anyEdition)
       return { playlist: playlistSummary(pl, countBadge(t.have)), tracks: t.items }
     },
 
@@ -193,7 +197,7 @@ export function createTidalService(deps: TidalServiceDeps) {
     async downloadPlaylist(uuid: string): Promise<TidalPlaylistDownloadResult> {
       const pid = playlistId(uuid)
       const [pl, list] = await Promise.all([api.playlist(pid), api.playlistTracks(pid)])
-      const queries = list.map((t) => toBadgeQueryTrack(t))
+      const queries = list.map(anyEdition)
       const have = list.length ? ctx.library.matchTracks(queries) : []
       const active = keys()
       const res: TidalPlaylistDownloadResult = { queued: 0, alreadyInLibrary: 0, alreadyQueued: 0, unavailable: 0, jobIds: [] }

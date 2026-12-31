@@ -41,6 +41,8 @@ export interface BadgeQueryTrack {
   title?: string
   album?: string
   durationMs?: number
+  /** When known, a copy of the other edition (clean vs explicit) doesn't count as owned. */
+  explicit?: boolean
 }
 
 export interface BadgeQueryAlbum {
@@ -50,6 +52,7 @@ export interface BadgeQueryAlbum {
   albumArtist?: string
   title?: string
   trackCount?: number
+  explicit?: boolean
   /** When known, per-track matching gives exact partial counts. */
   tracks?: BadgeQueryTrack[]
 }
@@ -57,6 +60,8 @@ export interface BadgeQueryAlbum {
 export interface LibraryLookup {
   /** For each query track, whether a matching track exists in the library. */
   matchTracks(tracks: BadgeQueryTrack[]): boolean[]
+  /** matchTracks for one album's tracks; see lookup.ts. Optional for test fakes. */
+  matchAlbum?(tracks: BadgeQueryTrack[]): boolean[]
   albumBadge(album: BadgeQueryAlbum): InLibraryBadge
   albumBadges(albums: BadgeQueryAlbum[]): InLibraryBadge[]
   /** Library tracks credited to each artist (as album artist or track artist). Optional for test fakes. */

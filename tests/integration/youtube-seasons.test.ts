@@ -24,9 +24,10 @@ import { queryAlbums, queryTracks } from '@main/library/queries'
 import { probeFile } from '@main/tags/read'
 import { writeTags } from '@main/tags/write'
 import { YoutubeService } from '@main/sources/youtube/service'
-import { DEFAULT_SEASONS, seasonAlbum } from '@main/sources/youtube/seasons'
+import { DEFAULT_SEASONS, placeholderSvg, seasonAlbum } from '@main/sources/youtube/seasons'
 import { RIP_GENRE, type TrackTags } from '@shared/types'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import sharp from 'sharp'
 
 describe('YouTube season albums (integration)', () => {
   const sb = sandbox('yt-seasons')
@@ -146,10 +147,35 @@ describe('YouTube season albums (integration)', () => {
     const album = queryAlbums(library.db, { collection: 'rips' }).find((x) => x.title === s8)!
     const relDir = (library.db.prepare('SELECT rel_dir FROM albums WHERE id = ?').get(album.id) as { rel_dir: string }).rel_dir
     const stale = await genImage(join(env.archivePendingDir, ...relDir.split('/'), 'cover-original.jpg'), 600, 'purple')
-    expect(library.art.originalFor(album.id)?.source).toBe('archive')
+    expect((await library.art.originalFor(album.id))?.source).toBe('archive')
     ;(yt as unknown as { dropArchivedSeasonCovers(): void }).dropArchivedSeasonCovers()
     expect(existsSync(stale)).toBe(false)
-    expect(library.art.originalFor(album.id)?.source).toBe('embedded')
+    expect((await library.art.originalFor(album.id))?.source).toBe('embedded')
+  })
+
+  it('gives a rip carrying the placeholder, or no art, its season cover, and leaves other pictures alone', async () => {
+    const pictureOf = async (title: string) => {
+      const t = queryTracks(library.db, { collection: 'rips', search: title }).rows[0]
+      return (await probeFile(join(root, ...t.relPath.split('/')), { covers: true })).picture?.data
+    }
+    const file = (title: string) => `High Quality Rips/${s9.replace(':', ' -')}/${title}.opus`
+    const custom = readFileSync(await genImage(join(sb.dir, 'own.jpg'), 500, 'orange'))
+    const cover = readFileSync(join(process.cwd(), 'resources', 'seasons', 's9.jpg'))
+    // The same placeholder from another renderer: other font, size and bytes.
+    const index = yt.seasons.list().findIndex((s) => s.key === 's9')
+    const stale = await sharp(Buffer.from(placeholderSvg(yt.seasons.list()[index], index).replaceAll('Segoe UI, Helvetica, Arial, sans-serif', 'Verdana, DejaVu Sans, serif'))).resize(500).jpeg({ quality: 75 }).toBuffer()
+    for (const [i, [title, data]] of ([['Stale Cover', stale], ['Own Picture', custom], ['Bare Rip', null], ['Good Cover', cover]] as const).entries()) {
+      await addRip(`art${i}`, title, `2025-03-0${i + 1}T10:00:00.000Z`, s9, i + 1)
+      const path = join(root, ...file(title).split('/'))
+      if (data) await writeTags(path, (await probeFile(path)).tags, { artwork: { data, mime: 'image/jpeg' } })
+      await library.indexPaths([file(title)])
+    }
+    expect(await yt.repairSeasonArt()).toBe(2)
+    for (const title of ['Stale Cover', 'Bare Rip', 'Good Cover']) expect((await pictureOf(title))?.equals(cover), title).toBe(true)
+    expect((await pictureOf('Own Picture'))?.equals(custom)).toBe(true)
+    expect(await yt.repairSeasonArt()).toBe(0)
+    for (const title of ['Stale Cover', 'Own Picture', 'Bare Rip', 'Good Cover']) rmSync(join(root, ...file(title).split('/')))
+    await library.indexPaths(['Stale Cover', 'Own Picture', 'Bare Rip', 'Good Cover'].map(file))
   })
 
   it('breaks upload-time ties by video id, so every device numbers a season the same way', async () => {

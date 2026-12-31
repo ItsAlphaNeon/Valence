@@ -42,20 +42,20 @@ describe('original album art', () => {
     expect(insideRoot(archive, '')).toBeNull()
   })
 
-  it('prefers the archived original, else the embedded picture at full size', () => {
-    const a = art.originalFor(ids.archived)
+  it('prefers the archived original, else the embedded picture at full size', async () => {
+    const a = await art.originalFor(ids.archived)
     expect(a?.source).toBe('archive')
     expect(a?.url).toMatch(new RegExp(`^valence-art://original/${ids.archived}\\?v=\\d+$`))
-    expect(art.originalFor(ids.embedded)).toEqual({ url: 'valence-art://img/def456?s=0', source: 'embedded' })
+    expect(await art.originalFor(ids.embedded)).toEqual({ url: 'valence-art://img/def456?s=0', source: 'embedded' })
     expect(artUrl('def456', 0)).toBe('valence-art://img/def456?s=0')
-    expect(art.originalFor(ids.none)).toBeNull()
-    expect(art.originalFor(999)).toBeNull()
+    expect(await art.originalFor(ids.none)).toBeNull()
+    expect(await art.originalFor(999)).toBeNull()
     // An album folder outside the archive is never read.
-    expect(art.originalFor(ids.escape)).toEqual({ url: 'valence-art://img/fed789?s=0', source: 'embedded' })
+    expect(await art.originalFor(ids.escape)).toEqual({ url: 'valence-art://img/fed789?s=0', source: 'embedded' })
   })
 
   it('serves both URL forms', async () => {
-    const ok = await art.handle(new Request(art.originalFor(ids.archived)!.url))
+    const ok = await art.handle(new Request((await art.originalFor(ids.archived))!.url))
     expect(ok.status).toBe(200)
     expect(ok.headers.get('content-type')).toBe('image/png')
     expect((await sharp(Buffer.from(await ok.arrayBuffer())).metadata()).width).toBe(8)

@@ -15,8 +15,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import sharp from 'sharp'
 import type { AppContext } from '@main/context'
+import { artHashOf } from '@main/library/indexer'
 import type { LibraryService } from '@main/library/service'
 import { exactPaths, walkLibrary } from '@main/library/scanner'
+import { artDistance, artPrint } from '@main/media/artwork'
 import { keysFiledElsewhere } from '@main/sync/ledger'
 import { isAudioPath, probeFile } from '@main/tags/read'
 import { HQRIP_IPC, type RipDuplicateGroup, type SeasonDef, type SeasonInfo, type TrashDuplicatesResult, type YoutubeEntry, type YoutubeStatus } from '@shared/ipc/hqrip'
@@ -42,6 +44,14 @@ type SeasonRow = { id: number; rel_path: string; youtube_uploaded: string | null
 export function misnumbered(rows: SeasonRow[]): Array<{ id: number; track: number; total: number }> {
   return rows.flatMap((r, i) => (r.track_no === i + 1 && r.track_total === rows.length ? [] : [{ id: r.id, track: i + 1, total: rows.length }]))
 }
+
+/**
+ * A placeholder drawn elsewhere has other lettering (its fonts differ), so it's matched by how close the
+ * whole picture is: about 2 for one from the retired native app, 12 or more for another season's.
+ */
+const PLACEHOLDER_DISTANCE = 5
+
+const renderPlaceholder = (season: SeasonDef, index: number): Promise<Buffer> => sharp(Buffer.from(placeholderSvg(season, index))).jpeg({ quality: 90 }).toBuffer()
 
 interface StateFile {
   lastSync: number | null
@@ -111,7 +121,9 @@ export class YoutubeService {
     void this.library.idle().then(() => {
       for (const album of this.misnumberedSeasons()) this.scheduleRenumber(album)
       this.dropArchivedSeasonCovers()
-      void this.embedBuiltinArt().catch((e) => this.ctx.log.warn('youtube: could not embed built-in season art', e))
+      void this.embedBuiltinArt()
+        .then(() => this.repairSeasonArt())
+        .catch((e) => this.ctx.log.warn('youtube: could not embed season art', e))
     })
   }
 
@@ -164,6 +176,46 @@ export class YoutubeService {
       mkdirSync(this.seasons.dir, { recursive: true })
       writeFileSync(file, JSON.stringify(done, null, 1))
     }
+  }
+
+  /**
+   * Gives rips that still carry the generated placeholder, or no art at all, their season's cover.
+   * embedBuiltinArt runs once per season, but a computer on a version without the built-in art can file
+   * more rips after that. Any other picture on a rip was put there on purpose and stays.
+   */
+  async repairSeasonArt(): Promise<number> {
+    let fixed = 0
+    for (const [index, s] of this.seasons.list().entries()) {
+      if (!this.seasons.hasCover(s.key) && !BUILTIN_SEASON_ART[s.key]) continue
+      const cover = await this.readCover(s)
+      const right = artHashOf(cover.data)
+      const rows = this.library.db
+        .prepare("SELECT id, rel_path, art_hash FROM tracks WHERE hq_rip = 'YouTube' AND album = ? AND art_hash IS NOT ?")
+        .all(seasonAlbum(s), right) as Array<{ id: number; rel_path: string; art_hash: string | null }>
+      if (!rows.length) continue
+      const placeholder = await artPrint({ data: await renderPlaceholder(s, index), mime: 'image/jpeg' })
+      const isPlaceholder = new Map<string, boolean>()
+      const ids: number[] = []
+      for (const r of rows) {
+        let wrong = r.art_hash === null || isPlaceholder.get(r.art_hash)
+        if (wrong === undefined) {
+          const picture = await probeFile(join(this.ctx.env.libraryRoot, ...r.rel_path.split('/')), { covers: true })
+            .then((p) => p.picture)
+            .catch(() => null)
+          if (!picture) continue
+          const print = await artPrint(picture)
+          wrong = !!print && !!placeholder && artDistance(print, placeholder) <= PLACEHOLDER_DISTANCE
+          isPlaceholder.set(r.art_hash!, wrong)
+        }
+        if (wrong) ids.push(r.id)
+      }
+      if (!ids.length) continue
+      const res = await this.library.editTags({ ids, patch: {} }, cover)
+      if (res.errors.length) this.ctx.log.warn(`youtube: could not repair the art of ${res.errors.length} rip(s) in ${s.name}`, res.errors[0].error)
+      fixed += res.updated
+    }
+    if (fixed) this.ctx.log.info(`youtube: gave ${fixed} rip(s) their season cover`)
+    return fixed
   }
 
   stop(): void {
@@ -425,7 +477,7 @@ export class YoutubeService {
         return buf
       }
       const index = Math.max(0, this.seasons.list().findIndex((s) => s.key === season.key))
-      buf = await sharp(Buffer.from(placeholderSvg(season, index))).jpeg({ quality: 90 }).toBuffer()
+      buf = await renderPlaceholder(season, index)
       this.placeholders.set(key, buf)
     }
     return buf
