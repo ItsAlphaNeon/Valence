@@ -4,10 +4,12 @@ import java.util.Locale
 
 /**
  * One line in the lyrics editor. [id] is stable while the editor is open; [timeMs] is null until the
- * line is timed; [words] is the text with its word times (<mm:ss.xx>), kept while the words aren't edited.
+ * line is timed (moving every line can take it below 0, which is written as 0); [words] is the text with
+ * its word times (<mm:ss.xx>), kept while the words aren't edited, and [wordsAt] the line's time when
+ * they were written: how far they have to move.
  */
-data class EditLine(val id: Long, val timeMs: Long?, val text: String, val words: String? = null) {
-    /** A gap between verses: nothing to time or show. */
+data class EditLine(val id: Long, val timeMs: Long?, val text: String, val words: String? = null, val wordsAt: Long? = null) {
+    /** A blank line without a time: space between verses. It can be given a time, but doesn't need one. */
     val isGap: Boolean get() = timeMs == null && text.isEmpty()
 }
 
@@ -25,7 +27,7 @@ class LyricsDoc(val head: List<String>, val lines: List<EditLine>) {
     /** Ids of the lines that come before a line above them. */
     val outOfOrder: Set<Long> by lazy {
         val bad = HashSet<Long>()
-        var last = -1L
+        var last = Long.MIN_VALUE
         for (l in lines) {
             val t = l.timeMs ?: continue
             if (t < last) bad.add(l.id) else last = t
@@ -35,11 +37,15 @@ class LyricsDoc(val head: List<String>, val lines: List<EditLine>) {
 
     /** The LRC (or plain) text to store, in time order. */
     fun format(): String =
-        (head + byTime(lines).map { l -> if (l.timeMs == null) l.text else "[${lrcTime(l.timeMs)}]${l.words ?: l.text}" }).joinToString("\n").trimEnd()
+        (head + byTime(lines).map(::written)).joinToString("\n").trimEnd()
+
+    private fun written(l: EditLine): String {
+        val t = l.timeMs?.coerceAtLeast(0) ?: return l.text
+        return "[${lrcTime(t)}]${l.words?.let { shiftWords(it, t - (l.wordsAt ?: t)) } ?: l.text}"
+    }
 
     fun setTime(id: Long, ms: Long?): LyricsDoc = patch(id) { l ->
-        val t = ms?.coerceAtLeast(0)
-        l.copy(timeMs = t, words = if (l.words != null && l.timeMs != null && t != null) shiftWords(l.words, t - l.timeMs) else null)
+        if (ms == null) l.copy(timeMs = null, words = null, wordsAt = null) else l.copy(timeMs = ms.coerceAtLeast(0))
     }
 
     /** Changes a line's words. Pasted line breaks make new lines under it. */
@@ -51,8 +57,8 @@ class LyricsDoc(val head: List<String>, val lines: List<EditLine>) {
         })
     }
 
-    /** Moves every time earlier or later. */
-    fun shiftAll(by: Long): LyricsDoc = lines.fold(this) { d, l -> if (l.timeMs == null) d else d.setTime(l.id, l.timeMs + by) }
+    /** Moves every time earlier or later. Times that would fall before the start are kept, so moving back puts every line where it was. */
+    fun shiftAll(by: Long): LyricsDoc = LyricsDoc(head, lines.map { l -> if (l.timeMs == null) l else l.copy(timeMs = l.timeMs + by) })
 
     /** Adds an empty line under [id] (at the end for null); returns it with the new document. */
     fun insertAfter(id: Long?): Pair<LyricsDoc, EditLine> {
@@ -109,10 +115,10 @@ class LyricsDoc(val head: List<String>, val lines: List<EditLine>) {
                 val plain = words.replace(WORD, "").trim()
                 if (stamps.isEmpty()) lines.add(newLine(plain))
                 // A line sung several times ([00:10][00:50]Chorus) becomes one line per time.
-                for (t in stamps) lines.add(newLine(plain, t).copy(words = words.takeIf { it != plain }))
+                for (t in stamps) lines.add(newLine(plain, t).let { if (words != plain) it.copy(words = words, wordsAt = t) else it })
             }
             if (offset != 0L) lines = lines.mapTo(ArrayList()) { l ->
-                if (l.timeMs == null) l else l.copy(timeMs = (l.timeMs - offset).coerceAtLeast(0), words = l.words?.let { shiftWords(it, -offset) })
+                if (l.timeMs == null) l else l.copy(timeMs = (l.timeMs - offset).coerceAtLeast(0))
             }
             return LyricsDoc(head, byTime(lines.dropLastWhile { it.isGap }.dropWhile { it.isGap }))
         }

@@ -411,7 +411,9 @@ fun LyricsView(t: Track, position: State<Long>, modifier: Modifier = Modifier, o
     // line jumps there instead.
     val close = Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
     val haptics = LocalHapticFeedback.current
-    if (lyrics.isBlank()) {
+    val synced = remember(lyrics) { parseLrc(lyrics) }
+    val plain = remember(lyrics) { plainLyrics(lyrics) }
+    if (synced == null && plain.isBlank()) {
         Box(modifier.clickable(onClick = onClose), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("No lyrics in this song's tags", color = Dim, textAlign = TextAlign.Center, style = TextStyle(fontSize = 16.sp))
@@ -423,10 +425,9 @@ fun LyricsView(t: Track, position: State<Long>, modifier: Modifier = Modifier, o
         }
         return
     }
-    val synced = remember(lyrics) { parseLrc(lyrics) }
     if (synced == null) {
         Text(
-            plainLyrics(lyrics), modifier.then(close).verticalScroll(rememberScrollState()),
+            plain, modifier.then(close).verticalScroll(rememberScrollState()),
             style = TextStyle(fontSize = (size - 4).sp, lineHeight = (size + 4).sp, textAlign = TextAlign.Center), color = Color.White,
         )
         return
@@ -451,7 +452,8 @@ fun LyricsView(t: Track, position: State<Long>, modifier: Modifier = Modifier, o
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pb.seekTo(line.timeMs) },
                         onClick = onClose,
                     )
-                    .padding(vertical = 8.dp),
+                    // A blank line in the lyrics is space between verses.
+                    .padding(top = 8.dp, bottom = if (line.gap) (size + 16).dp else 8.dp),
             )
         }
     }

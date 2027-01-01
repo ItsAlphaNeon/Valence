@@ -16,7 +16,7 @@
     trackId: null,
     artUrl: null,
     lyricsOn: false,
-    /** Lyrics of the song on screen: {lines:[{t,x}]} or {text}, or null if it has none. */
+    /** Lyrics of the song on screen: {lines:[{t,x,g}]} (g: space after the line) or {text}, or null if it has none. */
     lyrics: null,
     /** The lyrics of [track] still arriving, in parts. */
     incoming: null,
@@ -143,6 +143,7 @@
       for (const line of lyrics.lines) {
         const p = document.createElement('p');
         p.textContent = line.x || '♪';
+        if (line.g) p.dataset.gap = '1';
         lines.appendChild(p);
       }
     } else {

@@ -69,6 +69,14 @@ class CastMessagesTest {
     }
 
     @Test
+    fun `blank lines are marked and tags are left out`() {
+        assertEquals("""[{"t":1000,"x":"a","g":1},{"t":2000,"x":"b"}]""", JSONObject(CastMessages.lyricsJson("[00:01.00]a\n\n[00:02.00]b")).getJSONArray("lines").let { a ->
+            (0 until a.length()).joinToString(",", "[", "]") { i -> a.getJSONObject(i).let { o -> """{"t":${o.getLong("t")},"x":"${o.getString("x")}"${if (o.has("g")) ",\"g\":1" else ""}}""" } }
+        })
+        assertEquals("{}", CastMessages.lyricsJson("[ar:Someone]"))
+    }
+
+    @Test
     fun `chunks never split an emoji`() {
         val s = "a" + "🎵".repeat(50)
         val parts = CastMessages.chunks(s, 10)

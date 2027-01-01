@@ -53,6 +53,38 @@ class LyricsDocTest {
     }
 
     @Test
+    fun movingEveryLinePastTheStartAndBackLosesNothing() {
+        for (s in listOf("[00:00.20]a\n[00:00.60]b", "[00:00.20]<00:00.20>a <00:00.50>b\n[00:00.60]c")) {
+            val early = LyricsDoc.parse(s).shiftAll(-500)
+            assertEquals(listOf("[00:00.00]", "[00:00.10]"), early.format().lines().map { it.take(10) })
+            assertEquals(emptySet<Long>(), early.outOfOrder)
+            assertEquals(s, early.shiftAll(500).format())
+        }
+    }
+
+    @Test
+    fun aBlankLineCanHaveATime() {
+        val d = LyricsDoc.parse("[00:01.00]a\n\n[00:05.00]b")
+        val timed = d.setTime(d.lines[1].id, 3000)
+        assertEquals("[00:01.00]a\n[00:03.00]\n[00:05.00]b", timed.format())
+        assertEquals("[00:01.00]a\n\n[00:05.00]b", timed.setTime(d.lines[1].id, null).format())
+    }
+
+    @Test
+    fun blankLinesAreSpaceBetweenVerses() {
+        assertEquals(
+            listOf(LyricLine(1000, "a"), LyricLine(2000, "b", gap = true), LyricLine(9000, "c"), LyricLine(12000, ""), LyricLine(15000, "d")),
+            parseLrc("[ar:X]\n\n[00:01.00]a\n[00:02.00]b\n\n\n[00:09.00]c\n[00:12.00]\n[00:15.00]d"),
+        )
+    }
+
+    @Test
+    fun tagsAreNeverShownAsText() {
+        assertEquals("one\n\ntwo", plainLyrics("[ar:Someone]\n\none\n\ntwo"))
+        assertEquals("", plainLyrics("[ar:Someone]"))
+    }
+
+    @Test
     fun linesAreSplitAddedAndRemoved() {
         var d = LyricsDoc.parse("[00:01.00]a\n[00:09.00]z")
         d = d.setText(d.lines[0].id, "a\r\nb\nc")

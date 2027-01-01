@@ -1,18 +1,21 @@
 package app.valence.ui.screens
 
 import android.app.Activity
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -231,11 +234,44 @@ private fun Lines(s: LyricsSession, doc: LyricsDoc, position: State<Long>, modif
     val active by remember(doc) { derivedStateOf { doc.lineAt(position.value + 20) } }
     // Keep the line to time next in view, with the ones just timed above it.
     val at = doc.lines.indexOfFirst { it.id == s.selected }
-    LaunchedEffect(at) { if (at >= 0) state.animateScrollToItem((at - 2).coerceAtLeast(0)) }
+    val dragged by state.interactionSource.collectIsDraggedAsState()
+    val touched = remember { longArrayOf(0) }
+    LaunchedEffect(dragged) { touched[0] = SystemClock.uptimeMillis() }
+    LaunchedEffect(at) {
+        touched[0] = SystemClock.uptimeMillis()
+        if (at >= 0) state.animateScrollToItem((at - 2).coerceAtLeast(0))
+    }
+    // Otherwise follow the song, once nothing has been touched for a bit (as on the desktop).
+    LaunchedEffect(active) {
+        if (active >= 0 && s.playing && !dragged && SystemClock.uptimeMillis() - touched[0] > 5000) state.animateScrollToItem((active - 2).coerceAtLeast(0))
+    }
     LazyColumn(modifier.fillMaxWidth(), state, PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(doc.lines, key = { _, l -> l.id }) { i, l ->
-            if (l.isGap) Spacer(Modifier.fillMaxWidth().height(20.dp).clickable(onClickLabel = "Edit the line") { s.select(l.id); onEdit(l) })
+            if (l.isGap) BlankLine(s, l, selected = l.id == s.selected) { s.select(l.id); onEdit(l) }
             else LineCard(s, l, selected = l.id == s.selected, active = i == active, late = l.id in doc.outOfOrder) { s.select(l.id); onEdit(l) }
+        }
+    }
+}
+
+/** Space between verses: a slim row that can still be given a time, or words. */
+@Composable
+private fun BlankLine(s: LyricsSession, l: EditLine, selected: Boolean, onEdit: () -> Unit) {
+    val pal = LocalPalette.current
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).clip(shape).then(if (selected) Modifier.border(2.dp, pal.accent, shape) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(84.dp).fillMaxHeight().clickable(onClickLabel = "Set to the current time") {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                s.stamp(l.id)
+            },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Timer, "Set to the current time", Modifier.size(20.dp), tint = if (selected) pal.accent else pal.text3) }
+        Box(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "Edit the line", onClick = onEdit), contentAlignment = Alignment.CenterStart) {
+            Text("Blank line", style = TextStyle(fontSize = 13.sp), color = pal.text3)
         }
     }
 }

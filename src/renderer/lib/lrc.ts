@@ -5,6 +5,8 @@ export interface LyricLine {
   /** Start time in ms; null for plain (unsynced) lyrics. */
   t: number | null
   text: string
+  /** A blank line without a time follows it in synced lyrics: space between verses. */
+  gap?: boolean
 }
 
 export interface Lyrics {
@@ -43,6 +45,7 @@ export function parseLyrics(text: string | null | undefined): Lyrics | null {
     }
     if (!stamps.length) {
       if (line.trim()) bareLines++
+      else if (timed.length) timed[timed.length - 1].gap = true
       continue
     }
     stampedLines++
@@ -59,9 +62,10 @@ export function parseLyrics(text: string | null | undefined): Lyrics | null {
     while (timed.length && !timed[0].text) timed.shift()
     return timed.length ? { synced: true, lines: timed } : null
   }
-  const lines = raw.map((l) => ({ t: null, text: l.replace(/^(\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/, '').trim() }))
+  const lines = raw.filter((l) => !META.test(l.trim())).map((l) => ({ t: null, text: l.replace(/^(\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+/, '').trim() }))
   while (lines.length && !lines[lines.length - 1].text) lines.pop()
-  return { synced: false, lines }
+  while (lines.length && !lines[0].text) lines.shift()
+  return lines.length ? { synced: false, lines } : null
 }
 
 /** Index of the line active at `posMs` (-1 before the first cue). */

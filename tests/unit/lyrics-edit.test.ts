@@ -42,6 +42,22 @@ describe('lyrics editor text', () => {
     expect(L.formatDoc(L.shift(d, -5000))).toBe('[00:00.00]<00:00.00>a <00:00.50>b')
   })
 
+  it('moves every line past the start and back without losing its place', () => {
+    for (const s of ['[00:00.20]a\n[00:00.60]b', '[00:00.20]<00:00.20>a <00:00.50>b\n[00:00.60]c']) {
+      const early = L.shift(L.parseDoc(s), -500)
+      expect(L.formatDoc(early)).toMatch(/^\[00:00\.00\].*\n\[00:00\.10\]/)
+      expect(L.outOfOrder(early.lines).size).toBe(0)
+      expect(L.formatDoc(L.shift(early, 500))).toBe(s)
+    }
+  })
+
+  it('gives a blank line a time, and takes it away again', () => {
+    const d = L.parseDoc('[00:01.00]a\n\n[00:05.00]b')
+    const timed = L.setTime(d, d.lines[1].id, 3000)
+    expect(L.formatDoc(timed)).toBe('[00:01.00]a\n[00:03.00]\n[00:05.00]b')
+    expect(L.formatDoc(L.setTime(timed, d.lines[1].id, null))).toBe('[00:01.00]a\n\n[00:05.00]b')
+  })
+
   it('splits pasted lines, inserts and removes', () => {
     let d = L.parseDoc('[00:01.00]a\n[00:09.00]z')
     d = L.setText(d, d.lines[0].id, 'a\r\nb\nc')
@@ -61,6 +77,14 @@ describe('lyrics editor text', () => {
 describe('lyrics shown in the player', () => {
   it('takes a song with a single timed line', () => {
     expect(parseLyrics('[00:01.00]only')).toEqual({ synced: true, lines: [{ t: 1000, text: 'only' }] })
+  })
+  it('keeps blank lines as space between verses', () => {
+    const l = parseLyrics('[ar:X]\n\n[00:01.00]a\n[00:02.00]b\n\n\n[00:09.00]c\n[00:12.00]\n[00:15.00]d')!
+    expect(l.lines).toEqual([{ t: 1000, text: 'a' }, { t: 2000, text: 'b', gap: true }, { t: 9000, text: 'c' }, { t: 12000, text: '' }, { t: 15000, text: 'd' }])
+  })
+  it('never shows tags as text', () => {
+    expect(parseLyrics('[ar:Someone]\n\none\n\ntwo')).toEqual({ synced: false, lines: [{ t: null, text: 'one' }, { t: null, text: '' }, { t: null, text: 'two' }] })
+    expect(parseLyrics('[ar:Someone]')).toBeNull()
   })
   it('never shows a stray time as text', () => {
     expect(parseLyrics('[00:01.00]one\ntwo\nthree')).toEqual({ synced: false, lines: [{ t: null, text: 'one' }, { t: null, text: 'two' }, { t: null, text: 'three' }] })

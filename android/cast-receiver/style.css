@@ -122,6 +122,7 @@ body.lyrics #lyrics { display: block; flex: 1; min-width: 0; height: 100%; overf
   color: rgba(255, 255, 255, 0.3);
   overflow-wrap: anywhere;
 }
+#lines p[data-gap] { margin-bottom: 4.4vh; }
 #lines p.near { color: rgba(255, 255, 255, 0.56); }
 #lines p.on { color: #fff; font-weight: 700; }
 #lines.plain p { white-space: pre-line; font-size: 3.4vh; color: rgba(255, 255, 255, 0.88); padding: 0; }

@@ -1184,11 +1184,16 @@ label.onboard-card {
   color: var(--fg-2);
   font-size: 16px;
 }
+/* A blank line: quiet until it's pointed at or chosen, then it can be timed like any other. */
 .lyred-line.gap {
-  min-height: 18px;
-  height: 18px;
+  min-height: 28px;
+  color: var(--fg-3);
+  font-size: 12px;
 }
 .lyred-line.gap .lyred-time {
+  height: 22px;
+}
+.lyred-line.gap:not(:hover, .sel) :is(.lyred-time, .lyred-words) {
   visibility: hidden;
 }
 .lyred-line:hover {
@@ -1249,10 +1254,7 @@ label.onboard-card {
   visibility: visible;
 }
 .lyred-line.gap .icon-btn {
-  height: 18px;
-}
-.lyred-line.gap .icon-btn:not(:last-child) {
-  visibility: hidden;
+  height: 24px;
 }
 .lyred-player {
   gap: 12px;

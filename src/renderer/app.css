@@ -2470,6 +2470,10 @@ input[type='range'] {
     color 400ms var(--ease),
     opacity 400ms;
 }
+/* A blank line after this one: space between verses. */
+.lyric-line.gap {
+  margin-bottom: 1.9em;
+}
 .lyric-line:hover {
   color: var(--fg-2);
   text-decoration: underline;

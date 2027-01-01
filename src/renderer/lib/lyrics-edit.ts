@@ -4,11 +4,13 @@
 export interface EditLine {
   /** Stable while the editor is open. */
   id: number
-  /** Start time in ms; null until it's timed. */
+  /** Start time in ms; null until it's timed. Moving every line can take it below 0, which is written as 0. */
   t: number | null
   text: string
   /** The text with its word times (<mm:ss.xx>), kept while the words themselves aren't edited. */
   words?: string
+  /** The line's time when `words` was written: how far the word times have to move. */
+  wordsAt?: number
 }
 
 export interface LyricsDoc {
@@ -55,10 +57,9 @@ export function parseDoc(text: string | null | undefined): LyricsDoc {
     const words = rest.trim()
     const plain = words.replace(WORD, '').trim()
     // A line sung several times ([00:10][00:50]Chorus) becomes one line per time.
-    for (const t of stamps.length ? stamps : [null]) doc.lines.push({ ...newLine(plain, t), ...(t != null && words !== plain ? { words } : {}) })
+    for (const t of stamps.length ? stamps : [null]) doc.lines.push({ ...newLine(plain, t), ...(t != null && words !== plain ? { words, wordsAt: t } : {}) })
   }
-  if (offset)
-    doc.lines = doc.lines.map((l) => (l.t == null ? l : { ...l, t: Math.max(0, l.t - offset), ...(l.words ? { words: shiftWords(l.words, -offset) } : {}) }))
+  if (offset) doc.lines = doc.lines.map((l) => (l.t == null ? l : { ...l, t: Math.max(0, l.t - offset) }))
   while (doc.lines.length && doc.lines[doc.lines.length - 1].t == null && !doc.lines[doc.lines.length - 1].text) doc.lines.pop()
   while (doc.lines.length && doc.lines[0].t == null && !doc.lines[0].text) doc.lines.shift()
   return { ...doc, lines: byTime(doc.lines) }
@@ -76,7 +77,11 @@ function byTime(lines: EditLine[]): EditLine[] {
 }
 
 export function formatDoc(doc: LyricsDoc): string {
-  const lines = byTime(doc.lines).map((l) => (l.t == null ? l.text : `[${lrcTime(l.t)}]${l.words ?? l.text}`))
+  const lines = byTime(doc.lines).map((l) => {
+    if (l.t == null) return l.text
+    const t = Math.max(0, l.t)
+    return `[${lrcTime(t)}]${l.words ? shiftWords(l.words, t - (l.wordsAt ?? t)) : l.text}`
+  })
   return [...doc.head, ...lines].join('\n').replace(/\s+$/, '')
 }
 
@@ -88,7 +93,7 @@ export const untimed = (doc: LyricsDoc) => (isTimed(doc) ? doc.lines.filter((l) 
 /** Lines that come before a line above them. */
 export function outOfOrder(lines: EditLine[]): Set<number> {
   const bad = new Set<number>()
-  let last = -1
+  let last = -Infinity
   for (const l of lines) {
     if (l.t == null) continue
     if (l.t < last) bad.add(l.id)
@@ -101,9 +106,9 @@ const patch = (doc: LyricsDoc, id: number, f: (l: EditLine) => EditLine): Lyrics
 
 export function setTime(doc: LyricsDoc, id: number, t: number | null): LyricsDoc {
   return patch(doc, id, (l) => {
-    const { words, ...rest } = l
-    const next = t == null ? null : Math.max(0, Math.round(t))
-    return { ...rest, t: next, ...(words && next != null && l.t != null ? { words: shiftWords(words, next - l.t) } : {}) }
+    if (t != null) return { ...l, t: Math.max(0, Math.round(t)) }
+    const { words, wordsAt, ...rest } = l
+    return { ...rest, t: null }
   })
 }
 
@@ -119,9 +124,14 @@ export function setText(doc: LyricsDoc, id: number, text: string): LyricsDoc {
   }
 }
 
-/** Moves the times of one line (or every line) earlier or later. */
+/**
+ * Moves the times of one line (or every line) earlier or later. Moving them all keeps the times that
+ * would fall before the start, so moving back again puts every line where it was.
+ */
 export function shift(doc: LyricsDoc, by: number, id?: number): LyricsDoc {
-  return doc.lines.reduce((d, l) => (l.t == null || (id != null && l.id !== id) ? d : setTime(d, l.id, l.t + by)), doc)
+  if (id == null) return isTimed(doc) ? { ...doc, lines: doc.lines.map((l) => (l.t == null ? l : { ...l, t: l.t + by })) } : doc
+  const t = doc.lines.find((l) => l.id === id)?.t
+  return t == null ? doc : setTime(doc, id, t + by)
 }
 
 export function insertAfter(doc: LyricsDoc, id: number | null): [LyricsDoc, EditLine] {
@@ -132,7 +142,7 @@ export function insertAfter(doc: LyricsDoc, id: number | null): [LyricsDoc, Edit
 
 export const removeLine = (doc: LyricsDoc, id: number): LyricsDoc => ({ ...doc, lines: doc.lines.filter((l) => l.id !== id) })
 
-/** A gap between verses: nothing to time or show. */
+/** A blank line without a time: space between verses. It can be given a time, but doesn't need one. */
 export const isGap = (l: EditLine) => l.t == null && !l.text
 
 /** The next line to time after `i`, skipping the gaps; stays on the last one. */

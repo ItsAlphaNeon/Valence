@@ -54,7 +54,7 @@ export function LyricsView({ big }: { big?: boolean }) {
         <p
           key={i}
           data-i={i}
-          className={cx('lyric-line', lyrics.synced && i === idx && 'on', lyrics.synced && i < idx && 'past')}
+          className={cx('lyric-line', lyrics.synced && i === idx && 'on', lyrics.synced && i < idx && 'past', l.gap && 'gap')}
           onClick={() => {
             if (l.t == null) return
             userScrolled.current = 0

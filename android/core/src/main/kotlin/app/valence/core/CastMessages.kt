@@ -40,13 +40,13 @@ object CastMessages {
         }
     }
 
-    /** `{"lines":[{"t":ms,"x":"words"}...]}` for synced lyrics, `{"text":"..."}` for plain, `{}` for none. */
+    /** `{"lines":[{"t":ms,"x":"words","g":1}...]}` for synced lyrics (g: space after the line), `{"text":"..."}` for plain, `{}` for none. */
     internal fun lyricsJson(text: String?): String {
         val body = text?.trim().orEmpty()
         if (body.isEmpty()) return "{}"
-        val synced = parseLrc(body) ?: return JSONObject().put("text", plainLyrics(body)).toString()
+        val synced = parseLrc(body) ?: return plainLyrics(body).let { if (it.isBlank()) "{}" else JSONObject().put("text", it).toString() }
         val lines = JSONArray()
-        synced.forEach { lines.put(JSONObject().put("t", it.timeMs).put("x", it.text)) }
+        synced.forEach { lines.put(JSONObject().put("t", it.timeMs).put("x", it.text).apply { if (it.gap) put("g", 1) }) }
         return JSONObject().put("lines", lines).toString()
     }
 

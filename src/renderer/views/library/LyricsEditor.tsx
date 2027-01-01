@@ -33,7 +33,13 @@ function Editor({ id }: { id: number }) {
   /** What the Plain text box holds while it's open. */
   const [text, setText] = useState('')
   const [original, setOriginal] = useState('')
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditingId] = useState<number | null>(null)
+  /** What the line being edited says so far: part of the lyrics already, so closing or saving never drops it. */
+  const [draft, setDraft] = useState<string | null>(null)
+  const setEditing = (line: number | null) => {
+    setDraft(null)
+    setEditingId(line)
+  }
   const [asking, setAsking] = useState(false)
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -96,11 +102,13 @@ function Editor({ id }: { id: number }) {
     preview?.pause()
   }, [mainPlaying, preview])
   const play = useCallback(() => {
+    // Nothing to hear yet (or at all): leave the queue playing.
+    if (!preview || preview.error) return
     if (getPlayer()?.getState().playing) {
       cmd({ type: 'pause' })
       pausedMain.current = true
     }
-    preview?.play()
+    preview.play()
   }, [preview])
   const toggle = () => (preview?.playing ? preview.pause() : play())
   const playFrom = (ms: number) => {
@@ -115,9 +123,10 @@ function Editor({ id }: { id: number }) {
   const line = lines[index] as L.EditLine | undefined
   const late = useMemo(() => L.outOfOrder(lines), [lines])
 
-  const result = !doc ? original : mode === 'text' ? L.formatDoc(L.parseDoc(text)) : L.formatDoc(doc)
+  const typed = useMemo(() => (doc && editing != null && draft != null ? L.setText(doc, editing, draft) : doc), [doc, editing, draft])
+  const result = !typed ? original : mode === 'text' ? L.formatDoc(L.parseDoc(text)) : L.formatDoc(typed)
   const dirty = result !== original
-  const missing = doc ? L.untimed(mode === 'text' ? L.parseDoc(text) : doc) : 0
+  const missing = typed ? L.untimed(mode === 'text' ? L.parseDoc(text) : typed) : 0
 
   /** `why` groups edits: the same kind twice in a row on a line is one step to undo. */
   const change = (next: L.LyricsDoc, nextSel: number | null = sel, why = '') => {
@@ -229,8 +238,8 @@ function Editor({ id }: { id: number }) {
     // Space and Enter mean the same whatever was clicked last.
     if (e.key === ' ') return done(), void (e.repeat || toggle())
     if (e.key === 'Enter') return done(), void (e.repeat || (e.shiftKey ? insert() : stamp()))
-    if (e.key === 'ArrowDown') return done(), void select(L.nextLine(lines, index))
-    if (e.key === 'ArrowUp') return done(), void select(L.nextLine(lines, index, -1))
+    if (e.key === 'ArrowDown') return done(), void select(index + 1)
+    if (e.key === 'ArrowUp') return done(), void select(index - 1)
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const dir = e.key === 'ArrowLeft' ? -1 : 1
       done()
@@ -370,7 +379,7 @@ function Editor({ id }: { id: number }) {
                   >
                     {l.t == null ? '–:––.––' : L.lrcTime(l.t)}
                   </button>
-                  {editing === l.id ? <LineInput line={l} onDone={(v) => commit(l, v)} onCancel={() => setEditing(null)} /> : <span className="lyred-words">{l.text || (l.t != null ? '♪' : '')}</span>}
+                  {editing === l.id ? <LineInput line={l} onInput={setDraft} onDone={(v) => commit(l, v)} onCancel={() => setEditing(null)} /> : <span className="lyred-words">{l.text || (l.t != null ? '♪' : 'Blank line')}</span>}
                   <span className="lyred-tools" onDoubleClick={(e) => e.stopPropagation()}>
                     <IconButton icon="timer" size={16} title="Set to the current time" disabled={!preview} onClick={() => stamp(i)} />
                     <IconButton icon="edit" size={16} title="Edit the words (F2)" onClick={() => setEditing(l.id)} />
@@ -382,7 +391,7 @@ function Editor({ id }: { id: number }) {
             </div>
           )}
           <div className="lyred-player">
-            <IconButton icon={preview?.playing ? 'pause' : 'play'} size={28} title="Play / pause (Space)" disabled={!preview} onClick={toggle} />
+            <IconButton icon={preview?.playing ? 'pause' : 'play'} size={28} title="Play / pause (Space)" disabled={!preview || !!audioError} onClick={toggle} />
             <Position preview={preview} />
             {mode === 'synced' && (
               <Button kind="primary" icon="timer" disabled={!preview || !line} title="Give the selected line the current time, and go to the next one (Enter)" onClick={() => stamp()}>
@@ -419,7 +428,7 @@ function Key({ k, children }: { k: string; children: string }) {
   )
 }
 
-function LineInput({ line, onDone, onCancel }: { line: L.EditLine; onDone: (v: string) => void; onCancel: () => void }) {
+function LineInput({ line, onInput, onDone, onCancel }: { line: L.EditLine; onInput: (v: string) => void; onDone: (v: string) => void; onCancel: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const over = useRef(false)
   useEffect(() => ref.current?.select(), [])
@@ -437,6 +446,7 @@ function LineInput({ line, onDone, onCancel }: { line: L.EditLine; onDone: (v: s
       autoFocus
       defaultValue={line.text}
       aria-label="Words"
+      onChange={(e) => onInput(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onBlur={(e) => finish(() => onDone(e.target.value.trim()))}
